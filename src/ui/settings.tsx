@@ -24,6 +24,8 @@ import {
   type Snapshot,
 } from '../shared'
 import { act, Avatar, currentProject, Modal, Copy } from './common'
+import { Quota } from './quota'
+import { CodexAction, CodexNote } from './codex'
 
 const providerIds = Object.keys(services) as Provider[]
 export function Connections({ s }: { s: Snapshot }) {
@@ -60,7 +62,7 @@ export function Connections({ s }: { s: Snapshot }) {
         </div>
         <button
           className="primary"
-          disabled={s.busy}
+          disabled={s.busy || !!s.connecting}
           onClick={() => edit(defaultProfile(crypto.randomUUID(), 'openai'))}
         >
           <Plus />
@@ -84,31 +86,44 @@ export function Connections({ s }: { s: Snapshot }) {
                     {channel[billing]}　L{p.tier}　{p.enabled ? '已启用' : '已停用'}
                   </small>
                 </div>
-                {(p.provider === 'codex' || p.provider === 'claudePlan') &&
-                  !s.status[p.id]?.includes('已登录') && (
-                    <button disabled={s.busy} onClick={() => act('login', p.id)}>
-                      官方登录
-                    </button>
-                  )}
-                <button className="icon" title="重新检测" onClick={() => act('check', p.id)}>
+                {p.provider === 'codex' && <CodexAction s={s} p={p} />}
+                {p.provider === 'claudePlan' && !s.status[p.id]?.includes('已登录') && (
+                  <button
+                    disabled={s.busy || (!!s.connecting && s.connecting !== p.id)}
+                    onClick={() => act(s.connecting === p.id ? 'cancelConnect' : 'login', p.id)}
+                  >
+                    {s.connecting === p.id ? '取消' : '官方登录'}
+                  </button>
+                )}
+                <button
+                  className="icon"
+                  title="重新检测"
+                  aria-label="重新检测"
+                  disabled={!!s.connecting || s.busy}
+                  onClick={() => act('check', p.id)}
+                >
                   <RefreshCw />
                 </button>
-                <button title="编辑模型" disabled={s.busy} onClick={() => edit(p)}>
+                <button title="编辑模型" disabled={s.busy || !!s.connecting} onClick={() => edit(p)}>
                   <Pencil />
                   编辑
                 </button>
                 <button
                   className="bare icon"
                   title="移除模型"
-                  disabled={s.busy}
+                  disabled={s.busy || !!s.connecting}
                   onClick={() => removeId(p.id)}
                 >
                   <Trash2 />
                 </button>
               </div>
               <div className="providerinfo">
-                <span>{s.status[p.id] || '正在检测…'}</span>
-                {billing === 'subscription' && <span>额度未知</span>}
+                {s.connecting !== p.id && <span>{s.status[p.id] || '正在检测…'}</span>}
+                {p.provider === 'codex' ? (
+                  <Quota s={s} id={p.id} />
+                ) : (
+                  billing === 'subscription' && <span>额度未知</span>
+                )}
                 {stat && (
                   <span>
                     {stat.success} 次成功 · {stat.failure} 次失败 · 平均约{' '}
@@ -117,34 +132,37 @@ export function Connections({ s }: { s: Snapshot }) {
                   </span>
                 )}
               </div>
+              {p.provider === 'codex' && <CodexNote p={p} s={s} />}
             </div>
           )
         })}
       </div>
-      <h2>连接方式</h2>
-      <div className="guide">
-        <p>
-          <Terminal />
-          订阅 CLI
-        </p>
-        <div>
-          Codex 和 Claude Code 通过各自的官方 CLI 登录。Kimi Code 和 Zcode
-          需要你先在官方工具完成登录并确认套餐。OmniTeam 不导入登录令牌。
+      <details className="guides">
+        <summary>如何选择连接方式？</summary>
+        <div className="guide">
+          <p>
+            <Terminal />
+            订阅 CLI
+          </p>
+          <div>
+            Codex 和 Claude Code 通过各自的官方 CLI 登录。Kimi Code 和 Zcode
+            需要你先在官方工具完成登录并确认套餐。OmniTeam 不导入登录令牌。
+          </div>
+          <p>
+            <KeyRound />
+            API
+          </p>
+          <div>
+            支持 OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini
+            和兼容服务。密钥经过系统加密，定价用于美元估算。
+          </div>
+          <p>
+            <Cpu />
+            本地
+          </p>
+          <div>启动 Ollama 后，添加已安装模型。默认只访问 127.0.0.1:11434。</div>
         </div>
-        <p>
-          <KeyRound />
-          API
-        </p>
-        <div>
-          支持 OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini
-          和兼容服务。密钥经过系统加密，定价用于美元估算。
-        </div>
-        <p>
-          <Cpu />
-          本地
-        </p>
-        <div>启动 Ollama 后，添加已安装模型。默认只访问 127.0.0.1:11434。</div>
-      </div>
+      </details>
       <details>
         <summary>Claude Code 的两种连接有什么区别？</summary>
         <p>
@@ -240,6 +258,19 @@ export function Connections({ s }: { s: Snapshot }) {
               />
             </label>
           )}
+          {draft.provider === 'codex' && (
+            <label>
+              ChatGPT 登录目录
+              <select
+                value={draft.separateLogin ? 'own' : 'default'}
+                onChange={(e) => update({ separateLogin: e.target.value === 'own' })}
+              >
+                <option value="default">复用本机 Codex 登录</option>
+                <option value="own">OmniTeam 独立登录</option>
+              </select>
+              <small>两种方式均由官方 CLI 管理凭据。切换后请重新检查登录状态。</small>
+            </label>
+          )}
           {kind === 'local' && (
             <>
               <label>
@@ -274,9 +305,9 @@ export function Connections({ s }: { s: Snapshot }) {
           )}
           {kind === 'subscription' && (
             <p>
-              仅用于已登录的官方订阅。额度不可读取。
+              仅用于已登录的官方订阅。
               {fmt === 'codex'
-                ? '只接收 ChatGPT 登录，使用只读临时会话。'
+                ? '只接收 ChatGPT 登录，使用只读临时会话。支持手动查询官方额度。'
                 : fmt === 'claude'
                   ? '需支持 --safe-mode 和 --restricted 的官方 CLI。请在 Claude 账户内核对额外付费设置。'
                   : fmt === 'kimi'

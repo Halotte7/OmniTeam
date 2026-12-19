@@ -8,14 +8,16 @@ import {
   Layers3,
   Paperclip,
   Plus,
-  RadioTower,
+  ArrowRight,
+  CornerDownRight,
+  X,
   ScanSearch,
   ShieldCheck,
-  SlidersHorizontal,
   Workflow,
 } from 'lucide-react'
 import {
   available,
+  codexReady,
   channel,
   modelName,
   services,
@@ -23,81 +25,30 @@ import {
   type RequestSpec,
   type Snapshot,
 } from '../shared'
-import { act, Avatar, currentProject, emptySpec, Modal } from './common'
+import { Roster, roster } from './roster'
+import { act, currentProject, emptySpec, Modal } from './common'
 
 const examples = [
   [
     '并行创作',
     '为社区图书馆准备两份中文文案。请分成两个互不依赖的并行任务。Designer 在 welcome.md 写一句欢迎语，Analyst 在 hours.txt 写开放时间，周二至周日 9:00 至 17:00，周一闭馆。审核后交付这两个文件。',
     FilePlus2,
+    '并行生成两份图书馆文案',
   ],
   [
     '代码审查',
     '请分析我选中的代码文件，分别检查逻辑正确性与可维护性，按严重程度列出问题、证据和修复建议。只在回复中给出报告。',
     ScanSearch,
+    '检查逻辑与可维护性',
   ],
   [
     '技术方案',
     '为一个离线优先的个人读书笔记工具设计技术方案。让架构师与设计师分别拟定数据结构和交互流程，合并为一份简明的方案 design.md。',
     Workflow,
+    '协作设计离线笔记工具',
   ],
 ] as const
 
-function Diagram({ s }: { s: Snapshot }) {
-  const roles = s.roles.filter((r) => r.enabled && r.id !== 'leader' && r.id !== 'reviewer')
-  const branches = roles.slice(0, 5)
-  return (
-    <div className="blueprint" aria-label="角色池与协作流程">
-      <svg className="wires" viewBox="0 0 700 150" preserveAspectRatio="none" aria-hidden>
-        {branches.map((r, i) => {
-          const x = 350 + (i - (branches.length - 1) / 2) * 62,
-            y = i % 2 === 0 ? 89 : 46
-          return (
-            <path
-              key={r.id}
-              d={
-                'M 95 72 C 166 72 ' +
-                (x - 66) +
-                ' ' +
-                y +
-                ' ' +
-                x +
-                ' ' +
-                y +
-                ' C ' +
-                (x + 66) +
-                ' ' +
-                y +
-                ' 534 72 605 72'
-              }
-            />
-          )
-        })}
-      </svg>
-      <div className="endpoint">
-        <Avatar id="leader" size={44} />
-        <strong>Team Leader</strong>
-        <small>拆解目标</small>
-      </div>
-      <div className="branch">
-        {branches.map((r, i) => (
-          <div
-            className={'node ' + (i % 2 === 0 ? 'low' : 'high')}
-            key={r.id}
-            title={r.name + ' · ' + r.duty}
-          >
-            <Avatar id={r.id} size={42} />
-          </div>
-        ))}
-      </div>
-      <div className="endpoint">
-        <Avatar id="reviewer" size={44} />
-        <strong>Reviewer</strong>
-        <small>交叉审核</small>
-      </div>
-    </div>
-  )
-}
 export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; config: () => void }) {
   const [spec, set] = useState<RequestSpec>(seed || emptySpec)
   const [modal, open] = useState('')
@@ -115,6 +66,11 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
         ? services[p.provider][1] === 'local'
         : spec.budget > 0 || services[p.provider][1] !== 'api',
     )
+  const team = roster(s, effective, spec)
+  const codex = enabled.find((p) => p.provider === 'codex')
+  const login = codex ? s.status[codex.id] : undefined
+  const loggedIn = login === codexReady
+  const canContinue = !!spec.goal.trim() && !s.connecting
   const localMode = !!spec.localOnly
   const native = effective.some((p) => ['zcode', 'kimiCode'].includes(p.provider))
   const hasApi = effective.some((p) => services[p.provider][1] === 'api')
@@ -145,24 +101,55 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
     <div className="compose">
       <div className="intro">
         <div>
-          <h1>发起团队任务</h1>
-          <p>选定目标与共享范围，负责人将自动组队、分工并安排审核。</p>
+          <h1>{spec.reference ? '继续协作' : '新建团队任务'}</h1>
+          <p>团队会根据目标自动分工、协作并审核成果。</p>
         </div>
-        <button className="subtle" onClick={config}>
-          <RadioTower /> {ready.length} 个候选连接
+        <button
+          className={'connection-state' + (ready.length ? ' healthy' : '')}
+          onClick={config}
+          title={login}
+        >
+          <i />
+          {loggedIn && ready.length === 1
+            ? login
+            : ready.length
+              ? ready.length + ' 个连接可用'
+              : s.connecting
+                ? '连接中'
+                : '配置模型'}
+          <ArrowRight />
         </button>
       </div>
-      <Diagram s={s} />
       <div className="composer">
+        {spec.reference && (
+          <div className="reference row">
+            <button className="bare" onClick={() => open('reference')}>
+              <CornerDownRight />
+              上轮交付 · {spec.reference.text.length} 字符
+            </button>
+            <button
+              className="bare icon"
+              aria-label="移除上轮引用"
+              onClick={() => setSpec({ reference: undefined })}
+            >
+              <X />
+            </button>
+          </div>
+        )}
         <textarea
           autoFocus
           aria-label="任务目标"
-          placeholder="描述你希望团队交付的成果、文件和验收条件…"
+          placeholder={
+            spec.reference ? '说明下一步要补充、检查或修改的内容…' : '描述要交付的成果、约束和验收条件…'
+          }
           value={spec.goal}
           maxLength={6000}
           onChange={(e) => setSpec({ goal: e.target.value })}
           onKeyDown={(e) => {
-            if (e.ctrlKey && e.key === 'Enter' && spec.goal.trim()) open('confirm')
+            if (e.ctrlKey && e.key === 'Enter' && canContinue && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              open('confirm')
+            }
           }}
         />
         {spec.selected.length > 0 && (
@@ -188,51 +175,98 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
             {spec.allowFiles ? (spec.mode === 'auto' ? '全自主' : '半自主') : '只读'}
             <ChevronDown size={13} />
           </button>
-          <button className="bare" onClick={() => open('options')}>
-            <SlidersHorizontal />
-            运行限制
+          <button className="bare model-pick" onClick={() => open('models')}>
+            <Layers3 />
+            <span>
+              {effective.length === 1 ? modelName(effective[0]) : effective.length + ' 个候选模型'}
+            </span>
+            <ChevronDown size={13} />
           </button>
           <div className="fill" />
-          <button className="primary" disabled={!spec.goal.trim()} onClick={() => open('confirm')}>
+          <button
+            className="primary"
+            disabled={!canContinue}
+            title="Ctrl + Enter"
+            onClick={() => open('confirm')}
+          >
             启动团队 <ArrowUpRight />
           </button>
         </div>
       </div>
       <div className="row summary">
-        <button className="bare" onClick={() => open('models')}>
-          <Layers3 />
-          {effective.length === 1 ? modelName(effective[0]) : effective.length + ' 个候选模型'}{' '}
+        <button className="bare" onClick={() => open('options')} aria-label="运行限制">
+          最多 {spec.calls} 次调用 · {spec.parallel} 项并行 ·{' '}
+          {localMode ? '仅限本地' : spec.budget ? 'API 上限 $' + spec.budget : 'API 关闭'}
           <ChevronDown size={13} />
         </button>
-        <span>{spec.calls} 次调用上限</span>
-        <span>{localMode ? '仅限本地' : spec.budget ? 'API $' + spec.budget : 'API 关闭'}</span>
         {spec.useMemory && project.memory && <span>共享记忆</span>}
+        <div className="fill" />
+        <small>{spec.goal.length.toLocaleString()} / 6,000</small>
       </div>
       {!effective.length && (
         <div className="notice">
           {localMode
             ? '仅限本地已开启。请选择已安装的 Ollama 模型。'
             : enabled.length && ready.length === 0
-              ? '连接尚未就绪。请检查登录或重新检测。'
+              ? login || '正在检查连接…'
               : '暂无可用模型。使用付费 API 时需设置正数预算。'}{' '}
           <button onClick={config}>配置连接</button>
         </div>
       )}
-      <div className="examples">
-        <h3>从示例开始</h3>
-        {examples.map(([name, text, Icon], i) => (
-          <button
-            key={name}
-            className="example"
-            onClick={() => setSpec({ goal: text, allowFiles: i !== 1 })}
-          >
-            <Icon />
-            <strong>{name}</strong>
-            <span>{text}</span>
-            <Plus />
-          </button>
-        ))}
+      <div className="roster-section">
+        <div className="row section-label">
+          <h3>本轮团队</h3>
+          <span /> <small>调整角色范围</small>
+        </div>
+        <Roster s={s} models={effective} spec={spec} select={(workers) => setSpec({ workers })} />
       </div>
+      {effective.length > 0 && !team.ready && (
+        <p className="notice">有成员缺少匹配的模型，请调整角色范围或检查模型能力。</p>
+      )}
+      <div className="examples">
+        <div className="row section-label">
+          <h3>任务模板</h3>
+          <span />
+        </div>
+        <div className="example-list">
+          {examples.map(([name, text, Icon, desc], i) => (
+            <button
+              key={name}
+              className="example"
+              title={text}
+              onClick={() => setSpec({ goal: text, allowFiles: i !== 1, mode: 'guided' })}
+            >
+              <i>
+                <Icon />
+              </i>
+              <span>
+                <strong>{name}</strong>
+                <small>{desc}</small>
+              </span>
+              <Plus />
+            </button>
+          ))}
+        </div>
+      </div>
+      {modal === 'reference' && spec.reference && (
+        <Modal name="上轮交付引用" close={close}>
+          <p>只会把以下文字发给本轮授权的模型。长结果仅引用前 5,000 个字符。</p>
+          <div className="excerpt">{spec.reference.text}</div>
+          <div className="row end">
+            <button
+              onClick={() => {
+                setSpec({ reference: undefined })
+                close()
+              }}
+            >
+              移除引用
+            </button>
+            <button className="primary" onClick={close}>
+              保留
+            </button>
+          </div>
+        </Modal>
+      )}
       {modal === 'files' && (
         <Modal name="选择共享文件" close={close}>
           <p>仅选中的 UTF-8 文本会发送给候选模型，并允许提出覆盖申请。最多 30 份，共 26,000 字符。</p>
@@ -365,6 +399,15 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
             <>
               <h3>{project.name}</h3>
               <p className="wrap">{spec.goal}</p>
+              {spec.reference && (
+                <details>
+                  <summary>共享上轮交付 · {spec.reference.text.length} 字符</summary>
+                  <div className="excerpt">{spec.reference.text}</div>
+                </details>
+              )}
+              {spec.workers && (
+                <p>候选成员包括 {team.pool.map((r) => r.name).join('、')}，另有负责人和审核员。</p>
+              )}
               <p>
                 共享 {spec.selected.length} 个文件{spec.useMemory && project.memory ? '及项目记忆' : ''}
                 。
@@ -431,12 +474,17 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
             {spec.calls} 次调用上限，{spec.parallel} 个并行任务。
             {hasApi && spec.budget ? 'API 预算 $' + spec.budget + '，为估算控制。' : '不使用付费 API。'}
           </p>
+          {modal === 'confirm' && !team.ready && (
+            <p className="notice">
+              请选择可用的连接，确保负责人、审核员和至少一名执行成员均有匹配模型。
+            </p>
+          )}
           <div className="row end">
             <button onClick={() => open('options')}>调整限制</button>
             {modal === 'confirm' ? (
               <button
                 className="primary"
-                disabled={!effective.length || submitting || (native && !consent)}
+                disabled={!team.ready || !canContinue || submitting || (native && !consent)}
                 onClick={start}
               >
                 确认并运行

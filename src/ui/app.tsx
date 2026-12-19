@@ -6,6 +6,10 @@ import {
   ChevronDown,
   ChevronRight,
   Clock3,
+  Menu,
+  Moon,
+  Sun,
+  Search,
   FolderOpen,
   LayoutDashboard,
   Network,
@@ -15,8 +19,9 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { stageNames, type Snapshot, type RequestSpec } from '../shared'
-import { act, Modal, currentProject } from './common'
+import { referenceFrom, stageNames, type Snapshot, type RequestSpec } from '../shared'
+import { TaskSearch } from './search'
+import { act, Modal, currentProject, emptySpec } from './common'
 import { Connections, Memory, Team } from './settings'
 import { Compose } from './compose'
 import { RunPage, Monitor } from './run'
@@ -36,11 +41,19 @@ function Desktop({ s }: { s: Snapshot }) {
   const [seed, setSeed] = useState<RequestSpec>(),
     [epoch, bump] = useState(0)
   const project = currentProject(s)
+  const locked = s.busy || !!s.connecting
+  const dark = s.theme === 'dark'
+  const [drawer, expand] = useState(false)
+  const show = (key: string) => {
+    expand(false)
+    go(key)
+  }
   const navigate = async (run = '', prefill?: RequestSpec) => {
     await act('run', run)
     setSeed(prefill)
     bump((n) => n + 1)
-    go('work')
+    show('work')
+    open('')
   }
   const close = () => {
     open('')
@@ -48,13 +61,21 @@ function Desktop({ s }: { s: Snapshot }) {
   }
   const select = async (op: string, data?: string) => {
     await act(op, data)
-    go('work')
+    show('work')
     setSeed(undefined)
+    bump((n) => n + 1)
     close()
   }
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (e.ctrlKey && e.key === 'n' && !s.busy && !modal && !document.querySelector('dialog[open]')) {
+      if (modal || document.querySelector('dialog[open]') || e.isComposing) return
+      if (e.key === 'Escape') expand(false)
+      if (!e.ctrlKey || e.altKey || e.metaKey) return
+      if (e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        expand(false)
+        open('search')
+      } else if (e.key.toLowerCase() === 'n' && !locked) {
         e.preventDefault()
         void navigate()
       }
@@ -63,19 +84,28 @@ function Desktop({ s }: { s: Snapshot }) {
     return () => removeEventListener('keydown', keys)
   })
   return (
-    <div className="desktop">
-      <nav>
+    <div className={'desktop' + (drawer ? ' show-rail' : '') + (dark ? ' dark' : '')}>
+      {drawer && <button className="rail-scrim" aria-label="收起导航" onClick={() => expand(false)} />}
+      <nav aria-label="主导航">
         <div className="brand row">
-          <img src="./icon.png" />
+          <img src="./icon.png" alt="" />
           OmniTeam
+          <button className="bare icon rail-toggle" aria-label="关闭导航" onClick={() => expand(false)}>
+            <X />
+          </button>
         </div>
-        <button className="new" disabled={s.busy} onClick={() => navigate()}>
+        <button className="new" aria-label="新任务" disabled={locked} onClick={() => navigate()}>
           <Plus />
           新任务<span>Ctrl N</span>
         </button>
         <div className="navigation">
           {pages.map(([key, label, Icon]) => (
-            <button key={key} className={page === key ? 'active' : ''} onClick={() => go(key)}>
+            <button
+              key={key}
+              className={page === key ? 'active' : ''}
+              aria-current={page === key ? 'page' : undefined}
+              onClick={() => show(key)}
+            >
               <Icon />
               {label}
             </button>
@@ -84,16 +114,28 @@ function Desktop({ s }: { s: Snapshot }) {
         <div className="row recents">
           <Clock3 />
           最近任务
+          <div className="fill" />
+          <button
+            className="bare icon"
+            aria-label="搜索历史"
+            title="搜索任务  Ctrl K"
+            onClick={() => {
+              expand(false)
+              open('search')
+            }}
+          >
+            <Search />
+          </button>
         </div>
         <div className="recentlist">
           {s.history.length ? (
-            s.history.map((h) => (
+            s.history.slice(0, 30).map((h) => (
               <button
                 className={h.id === s.run?.id && page === 'work' ? 'chosen' : ''}
                 title={h.spec.goal}
                 key={h.id}
-                disabled={s.busy && h.id !== s.run?.id}
-                onClick={() => (s.busy ? go('work') : navigate(h.id))}
+                disabled={locked && h.id !== s.run?.id}
+                onClick={() => (locked ? show('work') : navigate(h.id))}
               >
                 <span className="title">{h.spec.goal}</span>
                 <small>
@@ -109,35 +151,79 @@ function Desktop({ s }: { s: Snapshot }) {
         </div>
         <div className="sidebar-bottom">
           <ShieldCheck size={16} />
-          本地存储 <span>v0.1.0</span>
+          本地存储 <span>v0.2.0</span>
+          <button
+            className="bare icon"
+            aria-label={dark ? '浅色模式' : '深色模式'}
+            title={dark ? '切换到浅色模式' : '切换到深色模式'}
+            onClick={() => act('appearance', dark ? 'light' : 'dark')}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
         </div>
       </nav>
       <header className="row">
         <button
-          disabled={s.busy}
+          className="bare icon rail-toggle"
+          aria-label="展开导航"
+          aria-expanded={drawer}
+          onClick={() => expand(true)}
+        >
+          <Menu />
+        </button>
+        <button
+          disabled={locked}
           className="bare project"
           onClick={() => open('project')}
           title={project.root}
         >
           <FolderOpen />
-          {project.name}
+          <span>{project.name}</span>
           <ChevronDown size={13} />
         </button>
-        <ChevronRight size={13} />
-        <span>{pages.find((p) => p[0] === page)?.[1]}</span>
+        <ChevronRight className="crumb" size={13} />
+        <span className="crumb">{pages.find((p) => p[0] === page)?.[1]}</span>
         <div className="fill" />
         <button
+          className="bare search-trigger"
+          aria-label="搜索任务"
+          title="搜索任务  Ctrl K"
+          onClick={() => open('search')}
+        >
+          <Search />
+          <span>搜索</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <i className="header-rule" />
+        <button
           className={'bare widget-btn ' + (s.widget ? 'active' : '')}
+          aria-label={s.widget ? '收起挂件' : '悬浮挂件'}
           onClick={() => act('widget')}
         >
           <PanelTopOpen />
-          {s.widget ? '收起挂件' : '悬浮挂件'}
+          <span>{s.widget ? '收起挂件' : '悬浮挂件'}</span>
         </button>
       </header>
       <main key={s.projectId}>
         <div hidden={page !== 'work'} className="work-view">
           {s.run ? (
-            <RunPage key={s.run.id} r={s.run} reuse={() => navigate('', s.run?.spec)} />
+            <RunPage
+              s={s}
+              key={s.run.id}
+              r={s.run}
+              reuse={() =>
+                navigate('', { ...s.run!.spec, mode: 'guided', budget: 0, reference: undefined })
+              }
+              follow={() =>
+                navigate('', {
+                  ...emptySpec,
+                  localOnly: s.run!.spec.localOnly,
+                  allowFiles: false,
+                  useMemory: false,
+                  reference: referenceFrom(s.run!),
+                })
+              }
+            />
           ) : (
             <Compose s={s} key={epoch} seed={seed} config={() => go('connect')} />
           )}
@@ -146,6 +232,7 @@ function Desktop({ s }: { s: Snapshot }) {
         {page === 'connect' && <Connections s={s} />}
         {page === 'memory' && <Memory s={s} />}
       </main>
+      {modal === 'search' && <TaskSearch s={s} close={close} open={navigate} />}
       {modal === 'project' && (
         <Modal name="项目空间" close={close}>
           {s.projects.map((p) => (
