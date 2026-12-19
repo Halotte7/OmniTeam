@@ -141,6 +141,11 @@ export const requestSchema = z.object({
     .max(18)
     .refine((ids) => new Set(ids).size === ids.length)
     .optional(),
+  assignments: z
+    .array(z.object({ role: roleSchema.shape.id, model: profileSchema.shape.id }).strict())
+    .max(20)
+    .refine((rows) => new Set(rows.map((r) => r.role)).size === rows.length)
+    .optional(),
   reference: z.object({ runId: z.string().uuid(), text: z.string().min(1).max(5000) }).optional(),
 })
 export type RequestSpec = z.infer<typeof requestSchema>
@@ -148,9 +153,15 @@ export const isWorker = (r: Role) => r.id !== 'leader' && r.id !== 'reviewer'
 export function eligibleRoles(
   roles: Role[],
   models: Profile[],
-  spec: Pick<RequestSpec, 'workers' | 'budget' | 'localOnly'>,
+  spec: Pick<RequestSpec, 'workers' | 'budget' | 'localOnly' | 'assignments'>,
 ) {
-  return roles.filter(
+  const bound = roles.flatMap((r) => {
+    const selected = spec.assignments?.find((a) => a.role === r.id)?.model
+    if (!selected) return [r]
+    if (r.pin && r.pin !== selected) return []
+    return [{ ...r, pin: selected }]
+  })
+  return bound.filter(
     (r) =>
       r.enabled &&
       (!spec.workers || !isWorker(r) || spec.workers.includes(r.id)) &&
@@ -162,6 +173,12 @@ export function eligibleRoles(
           (!spec.localOnly || services[p.provider][1] === 'local') &&
           (services[p.provider][1] !== 'api' || spec.budget > 0),
       ),
+  )
+}
+export function assignmentsMatch(roles: Role[], spec: Pick<RequestSpec, 'assignments'>) {
+  return (
+    !spec.assignments ||
+    spec.assignments.every((a) => roles.some((r) => r.id === a.role && r.pin === a.model))
   )
 }
 export type Stats = {
@@ -241,6 +258,35 @@ export type Message = {
 }
 export type FileEdit = { path: string; content: string }
 export type Change = FileEdit & { before: string | null; author: string }
+export type DiskState = 'ready' | 'verified' | 'missing' | 'changed' | 'occupied' | 'blocked'
+export type DiskCheck = {
+  at: number
+  files: { path: string; state: DiskState }[]
+}
+export type Delivery = { at: number; source: 'approval' | 'auto' }
+export const reportScope = z
+  .object({
+    goal: z.boolean(),
+    result: z.boolean(),
+    messages: z.boolean(),
+    paths: z.boolean(),
+    models: z.boolean(),
+  })
+  .strict()
+export type ReportScope = z.infer<typeof reportScope>
+export const summaryOnly: ReportScope = {
+  goal: false,
+  result: false,
+  messages: false,
+  paths: false,
+  models: false,
+}
+export type SharedPreview = {
+  files: { path: string; content: string }[]
+  memory: string
+  digest: string
+}
+export type ReportPreview = { text: string; digest: string; hidden: number }
 export type Run = {
   id: string
   projectId: string
@@ -252,6 +298,7 @@ export type Run = {
   jobs: Job[]
   events: Message[]
   changes: Change[]
+  delivery?: Delivery
   result: string
   memory?: string
   error?: string
@@ -259,8 +306,14 @@ export type Run = {
   calls: number
   reserved: number
   models: string[]
+  authorizedModels?: string[]
   roles: Role[]
   revision?: number
+}
+export function previousModels(run: Run) {
+  return (
+    run.authorizedModels ?? [...new Set(run.events.flatMap((e) => (e.charge ? [e.charge.modelId] : [])))]
+  )
 }
 export type TaskSummary = Pick<Run, 'id' | 'created' | 'stage'> & { spec: Pick<RequestSpec, 'goal'> }
 export function referenceFrom(run: Run) {
