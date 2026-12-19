@@ -1,6 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, realpathSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { copyFileSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
@@ -16,7 +18,7 @@ function installed() {
   if (result.error) throw result.error
   return result.status === 0
 }
-if (installed()) throw Error('Existing installation detected. Test in a clean account.')
+const initialState = installed()
 const zip = 'OmniTeam-' + version + '-Windows-x64.zip'
 const installer = 'OmniTeam-' + version + '-Setup-x64.exe'
 const sums = readFileSync(join(release, 'SHA256SUMS.txt'), 'utf8').split(/\r?\n/)
@@ -27,7 +29,8 @@ for (const file of [zip, installer])
   assert.ok(sums.includes(hash(join(release, file)) + '  ' + file), 'Digest mismatch for ' + file)
 console.log('OK SHA-256 manifest')
 mkdirSync('.cache', { recursive: true })
-const cache = realpathSync.native('.cache')
+const inPrograms = process.argv.includes('--user-location')
+const cache = realpathSync.native(inPrograms ? tmpdir() : '.cache')
 const run = (file, args) => execFileSync(file, args, options)
 function verify(dir) {
   for (const component of [
@@ -59,29 +62,48 @@ try {
   if (dirname(portable) === cache && realpathSync.native(portable) === portable)
     rmSync(portable, { recursive: true, force: true, maxRetries: 4 })
 }
-const target = mkdtempSync(join(cache, 'install-test-'))
+const parent = inPrograms ? realpathSync.native(join(process.env.LOCALAPPDATA, 'Programs')) : cache
+const source = mkdtempSync(join(cache, 'OmniTeam-setup-test-'))
+const staged = join(source, installer)
+copyFileSync(join(release, installer), staged)
+assert.equal(hash(staged), hash(join(release, installer)))
+const target = mkdtempSync(join(parent, 'OmniTeam-install-test-'))
 const silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']
 try {
-  run(join(release, installer), [
+  run(staged, [
     ...silent,
     '/NOICONS',
     '/STANDALONE=1',
     '/DIR=' + target,
-    '/LOG=' + join(cache, 'install.log'),
+    '/LOG=' + resolve('.cache', 'install.log'),
   ])
   verify(target)
   console.log('OK standalone install, file comparison, installed app and monitor')
 } finally {
+  if (dirname(source) === cache && realpathSync.native(source) === source) {
+    unlinkSync(staged)
+    rmdirSync(source)
+  }
   const uninstaller = join(target, 'unins000.exe')
   if (
     existsSync(uninstaller) &&
     dirname(realpathSync.native(uninstaller)) === target &&
-    dirname(target) === cache
+    dirname(target) === parent
   ) {
     run(uninstaller, silent)
     const exe = join(target, 'OmniTeam.exe')
     for (let i = 0; i < 50 && existsSync(exe); i++) await delay(100)
-    assert.ok(!existsSync(exe) && !installed(), 'Incomplete uninstall')
+    assert.ok(
+      !existsSync(exe) && installed() === initialState,
+      'Incomplete uninstall or unexpected registration change',
+    )
     console.log('OK uninstalled test application')
+  } else if (
+    existsSync(target) &&
+    dirname(target) === parent &&
+    realpathSync.native(target) === target &&
+    !readdirSync(target).length
+  ) {
+    rmdirSync(target)
   } else throw Error('Missing uninstaller. Review .cache/install.log')
 }
