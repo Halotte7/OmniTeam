@@ -1,0 +1,203 @@
+import { portNumber, services, type Profile, type Receipt } from '../shared'
+import { maxOutput } from '../core/router'
+export type Transport = (url: string, init: RequestInit) => Promise<Response>
+function loopback(port: number | undefined, method: 'show' | 'tags' | 'chat') {
+  return 'http://127.0.0.1:' + portNumber.parse(port ?? 11434) + '/api/' + method
+}
+const cloudTag = /(?:[:@-]cloud)(?:$|[:@-])/i
+export function validateEndpoint(p: Profile) {
+  const [name, billing, format, base] = services[p.provider]
+  if (p.provider === 'zcode' && p.model) throw Error('请直接在 Zcode 中设置模型')
+  if (billing === 'api' && (!p.input || !p.output))
+    throw Error('请填入每百万 Token 的美元单价，用于预算控制')
+  if ((billing === 'local' || billing === 'api') && !p.model) throw Error('请填写模型 ID')
+  if (billing === 'local' && cloudTag.test(p.model)) throw Error('这里只允许使用 Ollama 本地模型')
+  if (p.provider === 'compatible') {
+    let u: URL
+    try {
+      u = new URL(p.endpoint)
+    } catch {
+      throw Error('请输入完整的 HTTPS 接口地址')
+    }
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash)
+      throw Error('自定义服务只允许无凭据、无查询参数的 HTTPS 地址')
+    return u.href
+  }
+  if (p.endpoint) throw Error(name + ' 使用固定官方地址')
+  if (p.provider === 'ollama') return loopback(p.localPort, 'chat')
+  return format === 'gemini' ? base + encodeURIComponent(p.model) + ':generateContent' : base
+}
+export function payload(p: Profile, prompt: string, key?: string) {
+  const [, billing, fmt] = services[p.provider]
+  const url = validateEndpoint(p)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (billing === 'api' && !key) throw Error('请在模型设置中保存密钥')
+  const model = p.model
+  const messages = [{ role: 'user', content: prompt }]
+  let body: Record<string, unknown>
+  switch (fmt) {
+    case 'messages':
+      headers['anthropic-version'] = '2023-06-01'
+      headers['x-api-key'] = key!
+      body = { model, messages, max_tokens: maxOutput }
+      break
+    case 'gemini':
+      headers['x-goog-api-key'] = key!
+      body = {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: maxOutput, responseMimeType: 'application/json' },
+      }
+      break
+    case 'ollama':
+      body = {
+        model,
+        messages,
+        format: 'json',
+        stream: false,
+        options: { num_predict: maxOutput, num_ctx: 16384, temperature: 0 },
+      }
+      break
+    case 'responses':
+      headers.Authorization = 'Bearer ' + key
+      body = { model, input: prompt, store: false, max_output_tokens: maxOutput }
+      break
+    case 'chat':
+      headers.Authorization = 'Bearer ' + key
+      body = { model, messages, stream: false, max_tokens: maxOutput }
+      break
+    default:
+      throw Error('此模型需要 CLI 适配器')
+  }
+  return { url, headers, body }
+}
+export const numeric = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined
+export function parseResponse(p: Profile, b: any): Receipt {
+  const fmt = services[p.provider][2],
+    u = b.usage ?? {},
+    g = b.usageMetadata ?? {}
+  let text: string | undefined,
+    input = numeric(u.input_tokens ?? u.prompt_tokens),
+    output = numeric(u.output_tokens ?? u.completion_tokens)
+  let cached = numeric(u.input_tokens_details?.cached_tokens ?? u.prompt_tokens_details?.cached_tokens)
+  if (fmt === 'responses')
+    text = b.output
+      ?.filter((o: any) => o.type === 'message')
+      .flatMap((m: any) => m.content)
+      .filter((c: any) => c.type === 'output_text')
+      .map((c: any) => c.text)
+      .join('')
+  if (fmt === 'chat') text = b.choices?.[0]?.message?.content
+  if (fmt === 'messages') {
+    text = b.content
+      ?.filter((c: any) => c.type === 'text')
+      .map((c: any) => c.text)
+      .join('')
+    cached = numeric(u.cache_read_input_tokens)
+    if (input != null) input += (cached ?? 0) + (numeric(u.cache_creation_input_tokens) ?? 0)
+  }
+  if (fmt === 'gemini') {
+    text = b.candidates?.[0]?.content?.parts
+      ?.filter((c: any) => !c.thought)
+      .map((c: any) => c.text)
+      .join('')
+    input = numeric(g.promptTokenCount)
+    output = numeric(g.candidatesTokenCount)
+    if (output != null) output += numeric(g.thoughtsTokenCount) ?? 0
+    cached = numeric(g.cachedContentTokenCount)
+  }
+  if (fmt === 'ollama') {
+    text = b.message?.content
+    input = numeric(b.prompt_eval_count)
+    output = numeric(b.eval_count)
+  }
+  if (typeof text !== 'string' || !text.trim()) throw Error('服务没有返回正文，请检查模型或输出长度')
+  const actualUsd =
+    fmt === 'chat' && p.provider === 'compatible' ? numeric(u.actual_cost_usd) : undefined
+  return {
+    text: text.replace(/^\s*<think>[\s\S]*?<\/think>/i, '').trim(),
+    input,
+    output,
+    cached,
+    actualUsd,
+    model: typeof b.model === 'string' ? b.model.slice(0, 100) : undefined,
+  }
+}
+async function json(res: Response) {
+  if (!res.ok) {
+    await res.body?.cancel()
+    const reason =
+      (
+        { 401: '认证失败', 403: '无权限', 404: '模型或接口不存在', 429: '调用频率或用量受限' } as Record<
+          number,
+          string
+        >
+      )[res.status] ?? '请求失败'
+    throw Error('HTTP ' + res.status + ' · ' + reason)
+  }
+  const reader = res.body?.getReader()
+  if (!reader) throw Error('响应为空')
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > 2_000_000) {
+      await reader.cancel()
+      throw Error('响应过大')
+    }
+    chunks.push(value)
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    throw Error('服务响应不是有效 JSON')
+  }
+}
+export async function callHttp(
+  p: Profile,
+  prompt: string,
+  key: string | undefined,
+  signal: AbortSignal,
+  transport: Transport = fetch,
+  shape?: Record<string, unknown>,
+) {
+  const { url, headers, body } = payload(p, prompt, key)
+  if (p.provider === 'ollama') {
+    // A loopback Ollama daemon can also proxy cloud aliases. Verify before sending any context.
+    const info = await json(
+      await transport(loopback(p.localPort, 'show'), {
+        method: 'POST',
+        headers,
+        signal,
+        redirect: 'error',
+        body: JSON.stringify({ model: p.model }),
+      }),
+    )
+    if (!info?.details?.family || info.remote_host || info.remote_model)
+      throw Error('无法确认模型在本地运行，已阻止发送')
+    if (shape) body.format = shape
+  }
+  const res = await transport(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    signal,
+    redirect: 'error',
+  })
+  return parseResponse(p, await json(res))
+}
+export async function listLocal(transport: Transport = fetch, port?: number) {
+  const data = await json(
+    await transport(loopback(port, 'tags'), {
+      signal: AbortSignal.timeout(3000),
+      redirect: 'error',
+    }),
+  )
+  return (data.models as { name: string; remote_host?: string; remote_model?: string }[])
+    .filter(
+      (m) => typeof m.name === 'string' && !cloudTag.test(m.name) && !m.remote_host && !m.remote_model,
+    )
+    .map((m) => m.name)
+}
