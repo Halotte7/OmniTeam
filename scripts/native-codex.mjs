@@ -103,7 +103,16 @@ try {
       folder: '',
       budget: 0,
     }
-    await act('start', { spec, models: [c.id], project: s.projectId, consent: false })
+    const preview = await act('previewShared', { spec, project: s.projectId })
+    assert.equal(preview.files.length, 0)
+    assert.equal(preview.memory, '')
+    await act('start', {
+      spec,
+      models: [c.id],
+      project: s.projectId,
+      consent: false,
+      sharedDigest: preview.digest,
+    })
     let stage
     for (let i = 0; i < 720; i++) {
       const x = await state()
