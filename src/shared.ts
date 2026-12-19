@@ -23,6 +23,7 @@ export const channel = { subscription: '订阅 CLI', api: 'API', local: '本地'
 export const codexReady = 'ChatGPT 已登录'
 export const codexRestricted = '已登录，但 Codex 的本地目录无法写入'
 export const codexBlocked = 'Codex 无权写入当前登录目录'
+export const codexHomeInvalid = 'CODEX_HOME 指向的目录不存在或不是文件夹'
 export const codexApi = '使用了 API Key，订阅通道已停用'
 export const codexSignIn = '需要登录 ChatGPT'
 export const codexUnknown = '无法确认 Codex 登录方式，请重新检测'
@@ -30,7 +31,7 @@ export const codexNotFound = '未找到官方 Codex CLI'
 export const authPending = '等待官方浏览器登录'
 export const checkingCodex = '正在验证订阅执行'
 export const needsSeparateLogin = (s?: string) =>
-  s === codexRestricted || s === codexBlocked || s === codexApi
+  s === codexRestricted || s === codexBlocked || s === codexApi || s === codexHomeInvalid
 export const claudeReady = 'Claude 订阅已登录'
 export const localReady = '本地模型可用'
 export const portNumber = z.number().int().min(1024).max(65535)
