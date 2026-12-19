@@ -1,0 +1,17 @@
+node_modules/
+.cache/
+dist/
+release/
+coverage/
+*.log
+*.db*
+*.sqlite*
+.env*
+!.env.example
+*.pem
+*.pfx
+*.key
+Thumbs.db
+.DS_Store
+playwright-report/
+test-results/

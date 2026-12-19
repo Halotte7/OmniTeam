@@ -1,0 +1,53 @@
+# OmniTeam
+
+**Your AI Workforce. One Team, Multiple Minds.**
+
+[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [32 秒演示](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
+
+给出目标，选定团队能读取的文件和能使用的模型，OmniTeam 就会在桌面上组织一次协作。负责人拆解任务，成员并行起草、交换结果，审核员检查合并稿。你可以跟踪每次交接，在文件进入项目之前逐行核对差异。
+
+![真实运行中的工作台，负责人已分工，两名成员并行工作，审核员正在等待](docs/media/team.png)
+
+## 第一次使用
+
+1. 在 [Releases](https://github.com/Halotte7/OmniTeam/releases) 下载 Windows x64 安装包，或将便携 ZIP 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+2. 在「模型连接」使用 [Codex 官方 ChatGPT 登录](https://developers.openai.com/codex/auth/)，或添加本机 Ollama 模型。也可填写自己的 API Key 和当前单价，再设置正数预算。付费 API 默认关闭。
+3. 在左上角新建空项目，选择「并行创作」示例。点击「启动团队」，核对候选模型、共享内容、调用次数和预算。
+4. 打开「悬浮挂件」查看分工和消息。在「文件变更」核对完整提案，再批准或拒绝。只需要分析时，可在「运行限制」关闭文件改动。
+
+如果内置运行时无法初始化 Codex，请先在普通终端确认 `codex login status`。已装 Node.js 24 或更新版本时，可用同目录下的 `OmniTeam-Node.cmd` 打开同一工作台和数据。[查看常见问题](docs/INSTALL.md#troubleshooting)
+
+## v0.1 的工作方式
+
+- **动态组队**。内置负责人、架构师、研究员、开发者、分析师、设计师、审核员。职责可调整，可添加角色，也能为每个角色指定模型。
+- **模型路由**。能力标签和 L1–L3 等级由你配置。系统结合任务难度、历史成功率、延迟、成本和可用性选择模型。失败时可重试或更换本轮授权的候选连接。
+- **真实交接**。负责人生成有依赖关系的计划。独立任务并行执行，有依赖的任务接收上游报告和草稿。成员可发起一次澄清。同名文件有不同方案时进入仲裁，审核不通过最多修订两轮。
+- **项目隔离**。仅共享你选中的 UTF-8 文本和授权的项目记忆。私有 Git 仓库保存快照和工作树分支，原项目的暂存区保持不变。默认写入前审批。全自主模式仅允许自动投递低风险的新文本，覆盖、代码和配置仍需确认。
+- **实时监控**。独立悬浮挂件可置顶、拖动、缩放、折叠。暂停会停止新派发，已发出的请求仍可能产生用量。紧急停止会取消在途请求并阻止投递文件。
+- **费用透明**。调用次数设硬上限，API 预算根据单价和回执估算。实际费用和订阅余额缺少可靠数据时显示「未知」。最终费用以厂商账单为准。
+
+| 连接 | 接入方式 | 验证范围 |
+| --- | --- | --- |
+| Codex CLI | 官方 ChatGPT 登录，只读临时执行 | 用系统 Node.js 入口完成真实桌面任务 |
+| Ollama | 回环地址、本地模型、JSON 结构约束 | Qwen2.5 1.5B 已在 Windows 原生桌面实测，也完成了与 Codex 的跨模型交接 |
+| OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini | 独立 HTTP 适配器，支持自定义兼容 HTTPS 地址 | 已做本地接口契约测试，未使用付费密钥实测 |
+| Kimi Code、Zcode | 实验性官方 CLI 接入，需自行确认套餐与扩展权限 | 已测参数和响应解析，未验证真实账号 |
+| Claude Code | 独立的官方套餐登录通道和 API Key 通道，限制工具和扩展 | 已测 CLI 参数和未登录拦截，未使用真实套餐或付费密钥 |
+
+[验证记录](docs/VALIDATION.md) 包含成功样例、明确拦下的错误和当前限制。各角色使用独立模型调用，默认可以共享同一底层模型。若要跨模型审核，请在「团队角色」为审核员指定模型。
+
+## 源码运行
+
+在 Windows x64 上准备 Node.js 24、Git、WebView2 和 .NET Framework 4.x 的 C# 编译器。在仓库根目录运行以下命令。
+
+```powershell
+npm ci
+npm test
+npm start
+```
+
+`npm run smoke` 使用隔离测试服务验证双窗口交互。`npm run dist` 在 `release/` 生成安装包、便携 ZIP 和校验值。第一次 Windows 构建会下载已固定校验值的 Node.js 和 WebView2 SDK。其他平台可从源码试用实验性 Electron 入口。
+
+[安装与配置](docs/INSTALL.md) · [架构](docs/ARCHITECTURE.md) · [安全边界](SECURITY.md) · [参与贡献](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
+
+**OmniTeam — One Human. One Team. Multiple Minds.**
