@@ -13,11 +13,15 @@ Please report issues privately using GitHub's security reporting option when ava
 - Official CLIs manage their own identity, telemetry and retention. OmniTeam checks login status through supported commands where available. Older Kimi Code builds and Zcode use prompt arguments visible to local process monitors. Their login type and extra charges require user confirmation. Test them only with non-sensitive content and a clean configuration.
 - A vendor may process a request after local cancellation. A price-based reservation is an estimate. Set vendor-side limits and disable paid overages if needed.
 
+A follow-up can include an explicitly previewable excerpt of a prior delivery, up to 5,000 characters. That excerpt is part of the new run. The native Codex execution check sends only its fixed verification prompt from an empty working directory. The optional rate-limit check requests only the official Codex usage windows. Its results stay in memory for up to ten minutes.
+
 ## What stays on disk
 
 On Windows the service stores API keys as [DPAPI](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata) blobs scoped to the current user. The UI can see which profiles have a saved key. Editing a connection to use another endpoint or executable requires entering a new key. The experimental Electron host requires an available OS credential store.
 
 **Project text, goal history, approved memory, model replies, diffs and Git snapshots are ordinary local files and SQLite data.** They are not encrypted by OmniTeam. Protect your account and device. Removing a task discards its history and private workspace, while delivered files, backups, vendor logs and CLI caches have separate lifecycles. Uninstalling preserves user data.
+
+The independent Codex sign-in uses a private `.codex-cli` directory under the application's data folder. The official CLI controls storage there. Treat the directory as sensitive and exclude it from shared projects, public archives and support reports. Switching back to the default login leaves that separate profile intact. To sign it out, use the official CLI's logout command with that exact scope and the same OS user. Signing out of the default account can affect other Codex clients.
 
 ## Operational limits
 

@@ -1,7 +1,7 @@
 {
   "name": "omniteam-desktop",
   "productName": "OmniTeam",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A local-first desktop workspace for real multi-agent collaboration",
   "author": "OmniTeam contributors",
   "license": "MIT",
@@ -14,6 +14,7 @@
     "start": "npm run build && node scripts/start.mjs",
     "smoke": "npm run build && node scripts/prepare-smoke.mjs && node scripts/smoke.mjs",
     "verify:install": "node scripts/verify-install.mjs",
+    "verify:codex": "node scripts/native-codex.mjs",
     "fmt": "prettier --write src tests scripts",
     "dist": "npm run build && node scripts/package.mjs",
     "live": "tsx scripts/live.ts",

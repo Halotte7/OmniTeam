@@ -10,14 +10,22 @@
 
 ## 第一次使用
 
-1. 在 [Releases](https://github.com/Halotte7/OmniTeam/releases) 下载 Windows x64 安装包，或将便携 ZIP 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.2.0/OmniTeam-0.2.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.2.0/OmniTeam-0.2.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 2. 在「模型连接」使用 [Codex 官方 ChatGPT 登录](https://developers.openai.com/codex/auth/)，或添加本机 Ollama 模型。也可填写自己的 API Key 和当前单价，再设置正数预算。付费 API 默认关闭。
 3. 在左上角新建空项目，选择「并行创作」示例。点击「启动团队」，核对候选模型、共享内容、调用次数和预算。
-4. 打开「悬浮挂件」查看分工和消息。在「文件变更」核对完整提案，再批准或拒绝。只需要分析时，可在「运行限制」关闭文件改动。
+4. 打开「悬浮挂件」查看分工和消息。在「文件变更」核对完整提案，再批准或拒绝。只需要分析时，可在「半自主」菜单关闭文件改动。
 
-如果内置运行时无法初始化 Codex，请先在普通终端确认 `codex login status`。已装 Node.js 24 或更新版本时，可用同目录下的 `OmniTeam-Node.cmd` 打开同一工作台和数据。[查看常见问题](docs/INSTALL.md#troubleshooting)
+**双击即可启动**。安装包内置运行时，已登录 ChatGPT 的官方 Codex CLI 会被自动识别。首次使用可在「模型连接」里完成登录，再选择「试运行」发起一次真实订阅验证。点击「查询额度」可查看官方返回的用量窗口。如果 Codex 登录目录受限，先使用默认安装位置。仍受限时可选择独立登录。[查看常见问题](docs/INSTALL.md#troubleshooting)
 
-## v0.1 的工作方式
+## 0.2 新增功能
+
+- **按任务组队**。点击「本轮团队」限定可参与的成员。在「任务分工」里查看每项工作的依赖、耗时和回执，点进对应的交接记录。
+- **接续工作**。用 `Ctrl + K` 搜索项目内的任务目标或交付结果。选中已完成的任务后点击「继续协作」，下一轮可引用上次的审核结果，默认不带文件、项目记忆或 API 预算。
+- **深浅色界面**。导航栏底部可以切换主题。窗口变窄时，侧边栏收起，任务输入、模型和权限保持在一处。
+
+[新建任务](docs/media/workspace.png) · [任务分工](docs/media/plan.png) · [桌面挂件](docs/media/monitor.png) · [审批差异](docs/media/approval.png) · [真实回执](docs/media/codex-receipts.json)
+
+## 工作方式
 
 - **动态组队**。内置负责人、架构师、研究员、开发者、分析师、设计师、审核员。职责可调整，可添加角色，也能为每个角色指定模型。
 - **模型路由**。能力标签和 L1–L3 等级由你配置。系统结合任务难度、历史成功率、延迟、成本和可用性选择模型。失败时可重试或更换本轮授权的候选连接。
@@ -28,7 +36,7 @@
 
 | 连接 | 接入方式 | 验证范围 |
 | --- | --- | --- |
-| Codex CLI | 官方 ChatGPT 登录，只读临时执行 | 用系统 Node.js 入口完成真实桌面任务 |
+| Codex CLI | 官方 ChatGPT 登录，只读临时执行 | 直接启动正式版 EXE 完成订阅试运行、额度查询、并行任务和审批写入 |
 | Ollama | 回环地址、本地模型、JSON 结构约束 | Qwen2.5 1.5B 已在 Windows 原生桌面实测，也完成了与 Codex 的跨模型交接 |
 | OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini | 独立 HTTP 适配器，支持自定义兼容 HTTPS 地址 | 已做本地接口契约测试，未使用付费密钥实测 |
 | Kimi Code、Zcode | 实验性官方 CLI 接入，需自行确认套餐与扩展权限 | 已测参数和响应解析，未验证真实账号 |
