@@ -1,0 +1,141 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import {
+  Aperture,
+  Blocks,
+  BookOpen,
+  ChartNoAxesCombined,
+  CodeXml,
+  Compass,
+  Feather,
+  Pause,
+  Play,
+  ScanSearch,
+  ShieldCheck,
+  Square,
+  X,
+} from 'lucide-react'
+import { live, stageNames, type Run, type Snapshot } from '../shared'
+export const act = window.omni.act
+export const icons: Record<string, typeof Aperture> = {
+  leader: Compass,
+  architect: Blocks,
+  analyst: ChartNoAxesCombined,
+  designer: Feather,
+  reviewer: ShieldCheck,
+  developer: CodeXml,
+  researcher: ScanSearch,
+  team: BookOpen,
+}
+export function Avatar({ id, size = 32 }: { id: string; size?: number }) {
+  const Icon = icons[id] || Aperture
+  return (
+    <i className={'avatar ' + id} style={{ height: size, width: size }}>
+      <Icon size={size * 0.55} />
+    </i>
+  )
+}
+export const pretty = (s: string) =>
+  s
+    .split(',')
+    .map((w) => ({ user: '你', system: '调度器', team: '团队' })[w] || w)
+    .join('、')
+export const member = (r: Run, id: string) =>
+  id
+    .split(',')
+    .map((k) => r.roles.find((role) => role.id === k)?.name || pretty(k))
+    .join('、')
+export const formatTime = (at: number) => new Date(at).toLocaleTimeString('zh-CN', { hour12: false })
+export const usd = (n: number) => '$' + (n === 0 ? '0.00' : n < 0.0001 ? '<0.0001' : n.toFixed(4))
+export function Modal({
+  name,
+  close,
+  children,
+}: {
+  name: string
+  close: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current!
+    d.showModal()
+    return () => d.close()
+  }, [])
+  return (
+    <dialog ref={ref} onCancel={close} aria-label={name}>
+      <div className="modaltitle row">
+        <h2>{name}</h2>
+        <button className="bare icon" aria-label="关闭" onClick={close}>
+          <X />
+        </button>
+      </div>
+      <div className="modalbody">{children}</div>
+    </dialog>
+  )
+}
+export function Controls({ run, compact = false }: { run: Run; compact?: boolean }) {
+  if (!live(run.stage)) return null
+  return (
+    <div className="row controls">
+      <button
+        title={run.paused ? '恢复' : '暂停派发'}
+        onClick={() => act(run.paused ? 'resume' : 'pause')}
+      >
+        {run.paused ? <Play /> : <Pause />}
+        {!compact && (run.paused ? '恢复' : '暂停')}
+      </button>
+      <button title="紧急停止" className="danger" onClick={() => act('stop')}>
+        <Square fill="currentColor" />
+        {!compact && '停止'}
+      </button>
+    </div>
+  )
+}
+export function Pill({ run: r }: { run: Run }) {
+  return (
+    <span className={'pill ' + (r.paused ? 'paused' : r.stage)}>
+      <i />
+      {r.paused ? '已暂停' : stageNames[r.stage]}
+    </span>
+  )
+}
+export function progress(r: Run) {
+  const n = r.jobs.filter((j) => j.state === 'done').length
+  return {
+    complete: n,
+    total: r.jobs.length,
+    percent: ['approval', 'done', 'rejected'].includes(r.stage)
+      ? 100
+      : Math.round((100 * (n + (r.jobs.length ? 1 : 0))) / (r.jobs.length + 2)),
+  }
+}
+export function currentProject(s: Snapshot) {
+  return s.projects.find((p) => p.id === s.projectId)!
+}
+export const emptySpec = {
+  goal: '',
+  selected: [] as string[],
+  mode: 'guided' as const,
+  parallel: 3,
+  allowFiles: true,
+  budget: 0,
+  calls: 12,
+  folder: '',
+  useMemory: true,
+}
+export function Copy({ text, label = '复制' }: { text: string; label?: string }) {
+  return (
+    <button
+      onClick={async (e) => {
+        const btn = e.currentTarget
+        await navigator.clipboard.writeText(text)
+        btn.textContent = '已复制'
+        setTimeout(() => {
+          btn.textContent = label
+        }, 1600)
+      }}
+    >
+      {label}
+    </button>
+  )
+}
