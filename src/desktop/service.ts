@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
 import { Store } from '../core/store'
-import { Engine, approve } from '../core/engine'
-import { checkText, inventory, rootPath } from '../core/files'
+import { previewReport, saveReport, reportDirectory } from '../core/report'
+import { Engine, approve, previewShared } from '../core/engine'
+import { checkDisk, checkText, inventory, rootPath } from '../core/files'
 import { Workspace } from '../core/workspace'
 import { providers } from '../providers'
 import { binary, command, detect, environment } from '../providers/cli'
@@ -20,6 +21,7 @@ import {
   codexSignIn,
   needsSeparateLogin,
   referenceFrom,
+  reportScope,
   type CodexTest,
   type CodexLimits,
   validLimits,
@@ -112,6 +114,8 @@ export function snapshot(panel = false): Snapshot {
       run.spec.selected = []
       run.spec.folder = ''
       delete run.spec.reference
+      delete run.spec.assignments
+      delete run.authorizedModels
       run.memory = undefined
       run.result = ''
       run.roles = run.roles.map((r) => ({ ...r, duty: '', pin: null }))
@@ -330,6 +334,14 @@ async function putModel(data: unknown) {
   forgetConnection(p.id)
   void checkModel(p)
 }
+function validateContext(id: string, spec: z.infer<typeof requestSchema>) {
+  if (projectId !== id) throw Error('项目已经切换')
+  if (spec.reference) {
+    const parent = db.run(spec.reference.runId)
+    if (!parent || parent.projectId !== id || referenceFrom(parent)?.text !== spec.reference.text)
+      throw Error('引用的交付结果已不可用，请移除引用或重新选择')
+  }
+}
 function launch(data: unknown) {
   idle()
   const {
@@ -337,20 +349,21 @@ function launch(data: unknown) {
     project: id,
     models,
     consent,
+    sharedDigest,
   } = z
     .object({
       spec: requestSchema,
       project: z.string(),
       models: z.array(z.string().uuid()).min(1).max(100),
       consent: z.boolean(),
+      sharedDigest: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
     })
     .parse(data)
-  if (projectId !== id) throw Error('项目已经切换')
-  if (spec.reference) {
-    const parent = db.run(spec.reference.runId)
-    if (!parent || parent.projectId !== id || referenceFrom(parent)?.text !== spec.reference.text)
-      throw Error('引用的交付结果已不可用，请移除引用或重新选择')
-  }
+  validateContext(id, spec)
+  if (!sharedDigest) throw Error('请先预览本轮共享内容')
   const enabled = profiles.filter(
     (p) =>
       models.includes(p.id) &&
@@ -369,6 +382,7 @@ function launch(data: unknown) {
     roles,
     stats,
     project: project(),
+    expectedContext: sharedDigest,
     spec,
     save,
     invoke: async (p, ...args) => {
@@ -439,8 +453,50 @@ async function action(type: string, data: any) {
     }
     case 'files':
       return inventory(project().root)
+    case 'previewShared': {
+      idle()
+      const query = z.object({ project: id, spec: requestSchema }).strict().parse(data)
+      validateContext(query.project, query.spec)
+      return previewShared(project(), query.spec)
+    }
     case 'start':
       return launch(data)
+    case 'previewReport':
+    case 'saveReport': {
+      const query = z
+        .object({
+          runId: id,
+          scope: reportScope,
+          digest: z
+            .string()
+            .regex(/^[\da-f]{64}$/)
+            .optional(),
+        })
+        .strict()
+        .parse(data)
+      const r = db.run(query.runId)
+      if (!r || r.id !== activeId || r.projectId !== projectId) throw Error('请重新打开要导出的任务')
+      if (type === 'previewReport') return previewReport(r, query.scope)
+      if (!query.digest) throw Error('请先预览报告')
+      return saveReport(host.home, r, query.scope, query.digest)
+    }
+    case 'showReports': {
+      const err = await host.reveal(reportDirectory(host.home))
+      if (err) throw Error('无法打开报告目录')
+      return
+    }
+    case 'checkDisk': {
+      const r = db.run(id.parse(data))
+      if (
+        !r ||
+        r.id !== activeId ||
+        r.projectId !== projectId ||
+        !r.changes.length ||
+        (r.stage !== 'approval' && r.stage !== 'done')
+      )
+        throw Error('请重新选择有文件的待审批或已完成任务')
+      return checkDisk(project().root, r.changes, r.stage)
+    }
     case 'approve': {
       idle()
       const { runId, accept } = z.object({ runId: id, accept: z.boolean() }).parse(data)
