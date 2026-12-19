@@ -7,18 +7,18 @@
 推荐使用更新后的 Windows 11 x64，已验证环境为 Windows 11。安装程序允许 Windows 10 及以上版本。应用依赖当前用户可用的 [.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework) 和 [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如希望保存 Git 历史，请安装 [Git for Windows](https://git-scm.com/download/win)。没有 Git 时，每份稿件保存在独立目录。
 
 1. 从 [GitHub Releases](https://github.com/Halotte7/OmniTeam/releases) 获取一个 Windows 构建和 `SHA256SUMS.txt`。预览版未签名。使用 PowerShell 核对文件，结果应与同版本清单一致。若不一致请不要运行。
-2. 运行 `OmniTeam-0.3.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.3.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
+2. 运行 `OmniTeam-0.3.1-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.3.1-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
 3. 选中桌面快捷方式选项，也可以从开始菜单打开。双击 `OmniTeam.exe` 即可，应用已带 Node.js 运行时。请保留同目录的 `runtime`、`ui`、`worker.cjs` 等文件。
 4. 首次进入时打开「模型连接」。只配置你愿意分享内容的服务。不需要账户的本地方案见下文。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.3.0-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.3.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.3.1-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.3.1-Windows-x64.zip
 ```
 
 The installer and ZIP share the same per-user data. The portable ZIP refers to the program files. It still saves data under Local AppData. The installer supports `/STANDALONE=1` to skip the uninstall registry entry and shortcuts, while retaining an uninstaller inside the chosen folder. This mode has been tested in an isolated directory. The standard per-user installer was also tested with its Start menu and optional desktop shortcuts. Both launch the native EXE directly.
 
-### 从 0.2.0 升级
+### 从 0.2.0 或 0.3.0 升级
 
 先完成或停止正在运行的任务，备份重要项目，关闭主窗口，再运行新版安装包，沿用原安装位置。应用数据独立保存在 `%LOCALAPPDATA%\OmniTeam\data`。已验证旧版待审批任务能保留，升级不会代你同意写入。旧版记录没有写后核对时间，打开「交付结果 → 核对现状」可检查当前内容。
 
@@ -28,12 +28,12 @@ Open the new installer with the old workspace closed. Keep the same install dire
 
 ### Codex CLI / ChatGPT
 
-按 [Codex CLI 官方说明](https://developers.openai.com/codex/cli/) 安装官方工具。订阅由用户自行提供。已使用 ChatGPT 登录的电脑会自动检测，不需要 API Key。初次使用时打开「模型连接 → 登录 ChatGPT」，在官方页面完成认证。也可用下方命令检查本机环境。
+按 [Codex CLI 官方说明](https://developers.openai.com/codex/cli/) 安装官方工具。订阅由用户自行提供。已使用 ChatGPT 登录的电脑会自动检测，不需要 API Key。初次使用可以从工作台直接选择「登录 ChatGPT」，或打开「模型连接 → 登录 ChatGPT」，在官方页面完成认证。如果尚未安装 CLI，点击「安装说明」，安装后再点「重新检测」。也可用下方命令检查本机环境。
 
 - **登录检测**只检查官方 CLI 返回的身份和目录状态。API Key 登录、未知状态、明确的初始化权限错误均会阻止该连接参与订阅调度。
 - **试运行**需确认，会发送一条固定请求并消耗订阅用量。它检查是否收到了预期回复，不发送项目文件、目标或记忆。登录成功与试运行通过分别显示。
 - **查询额度**通过 [Codex App Server](https://developers.openai.com/codex/app-server/) 的 `account/rateLimits/read` 读取已用百分比、周期和重置时间。查询不发送模型提示词，不触发额度重置。只显示官方报告的窗口，没有数据时显示「额度未知」。快照最多保留十分钟，过了重置时间即隐藏。账号发生变化时请重新检测。快照无法换算为账单金额或可用请求数。
-- **独立登录**适用于原有 CLI 使用 API Key，或其登录目录被阻止写入时。应用为官方 CLI 设置独立的 `CODEX_HOME`，位于应用数据目录下的 `.codex-cli`。成功后才切换连接。使用同一独立目录的配置共享登录。可在「编辑」里切回默认方式。请勿分享这个目录或复制登录文件。
+- **独立登录**适用于原有 CLI 使用 API Key、其登录目录被阻止写入，或 `CODEX_HOME` 指向不存在的文件夹或普通文件时。应用为官方 CLI 设置独立的 `CODEX_HOME`，位于应用数据目录下的 `.codex-cli`。成功后才切换连接。使用同一独立目录的配置共享登录。可在「编辑」里切回默认方式。请勿分享这个目录或复制登录文件。
 
 ```powershell
 codex --version
@@ -59,6 +59,8 @@ Anthropic describes plan usage for [programmatic calls](https://support.claude.c
 均为实验性适配器。先在各自官方工具完成订阅登录，检查计费方式和本机扩展。运行时须单独确认。本应用没有稳定接口核实两者实际使用的套餐，无法限制它们在外部配置中的额外支出。若无法确认，请勿选用。
 
 [Kimi Code](https://moonshotai.github.io/kimi-code/en/reference/kimi-command) 使用无工具、无子代理的[自定义角色](https://moonshotai.github.io/kimi-code/en/customization/agents.html)。[Zcode](https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md) 显式指定计划模式和工具限制，按官方 CLI 配置选择模型。两者均在临时目录运行。新版 Kimi Code 优先使用标准输入，旧版 Kimi Code 和 Zcode 的提示词可能出现在本机进程参数中。不要用于敏感材料，CLI 的模式也不能代替操作系统沙箱。
+
+Windows 上请使用官方[独立 ZCode CLI](https://github.com/zai-org/ZCode/blob/v4.0.0/apps/zcode-cli/docs/usage/01-quickstart.md)，例如 `zcode-windows-x64.exe`。桌面安装包里的 `ZCode.exe` 是图形前端。OmniTeam 不会解包或执行桌面版内置脚本。任务目录采用[官方运行配置](https://github.com/zai-org/ZCode/blob/v4.0.0/apps/zcode-cli/docs/usage/03-config.md)限制扩展，单独存放会话数据库和日志。未来版本的工具清单可能变化，请先检查个人 CLI 配置。
 
 ### Ollama · Local only
 
