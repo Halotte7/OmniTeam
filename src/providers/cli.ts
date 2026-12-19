@@ -2,7 +2,16 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync, realpathSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, delimiter, isAbsolute, basename, extname } from 'node:path'
-import { services, codexReady, claudeReady, type Profile, type Receipt } from '../shared'
+import {
+  services,
+  codexReady,
+  codexNotFound,
+  codexRestricted,
+  claudeReady,
+  type Profile,
+  type Receipt,
+} from '../shared'
+import { classifyCodexLogin, codexEnvironment, CodexSetupError, deniedAtStartup } from './codex'
 import { numeric } from './http'
 import { reservation } from '../core/router'
 
@@ -25,6 +34,14 @@ export function binary(name: string, override = '') {
   const candidates = override ? [override] : dirs.flatMap((dir) => names.map((n) => join(dir, n)))
   if (!override && win && name === 'codex') {
     for (const dir of dirs) if (existsSync(join(dir, 'codex.cmd'))) candidates.push(...codexBins(dir))
+    // Explorer can retain an older PATH after the official installer completes.
+    const { USERPROFILE, APPDATA } = process.env
+    if (USERPROFILE && isAbsolute(USERPROFILE))
+      candidates.push(
+        join(USERPROFILE, '.local', 'bin', 'codex.exe'),
+        join(USERPROFILE, '.codex', 'bin', 'codex.exe'),
+      )
+    if (APPDATA && isAbsolute(APPDATA)) candidates.push(...codexBins(join(APPDATA, 'npm')))
   }
   for (const path of candidates) {
     if (
@@ -38,6 +55,7 @@ export function binary(name: string, override = '') {
     if (win && extname(resolved).toLowerCase() !== '.exe') continue
     return resolved
   }
+  if (name === 'codex') throw new CodexSetupError(codexNotFound)
   throw Error('找不到 ' + name + ' 可执行文件，请安装官方 CLI 并配置 PATH 或选择程序')
 }
 export function environment(proxy?: string) {
@@ -70,6 +88,25 @@ export function environment(proxy?: string) {
   return env
 }
 
+export function stopChild(child: import('node:child_process').ChildProcess) {
+  let killed = false
+  return () => {
+    if (!child.pid || killed || child.exitCode != null || child.signalCode != null) return
+    killed = true
+    if (win)
+      spawnSync(
+        join(process.env.SystemRoot!, 'System32', 'taskkill.exe'),
+        ['/PID', String(child.pid), '/T', '/F'],
+        { windowsHide: true, stdio: 'ignore', timeout: 2500 },
+      )
+    else
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {}
+    child.kill('SIGKILL')
+  }
+}
+
 export function command(
   exe: string,
   args: string[],
@@ -91,23 +128,8 @@ export function command(
     const out: Buffer[] = [],
       err: Buffer[] = []
     let length = 0,
-      overflow = false,
-      killed = false
-    const kill = () => {
-      if (!child.pid || killed || child.exitCode != null) return
-      killed = true
-      if (win)
-        spawnSync(
-          join(process.env.SystemRoot!, 'System32', 'taskkill.exe'),
-          ['/PID', String(child.pid), '/T', '/F'],
-          { windowsHide: true, stdio: 'ignore', timeout: 2500 },
-        )
-      else
-        try {
-          process.kill(-child.pid, 'SIGKILL')
-        } catch {}
-      child.kill('SIGKILL')
-    }
+      overflow = false
+    const kill = stopChild(child)
     const collect = (chunks: Buffer[]) => (b: Buffer) => {
       length += b.length
       if (length > 3_000_000) {
@@ -131,12 +153,12 @@ export function command(
     child.stdin.end(input)
   })
 }
-export async function codexStatus(exe = binary('codex'), signal = AbortSignal.timeout(12000)) {
-  const r = await command(exe, ['login', 'status'], tmpdir(), environment(), signal)
-  const text = r.stdout + r.stderr
-  if (!r.code && /Logged in using ChatGPT/i.test(text)) return codexReady
-  if (!r.code && /API key/i.test(text)) return '检测到 API Key，已停用订阅通道'
-  return '请先运行 codex login 并选择 ChatGPT'
+export async function codexStatus(
+  exe = binary('codex'),
+  signal = AbortSignal.timeout(12000),
+  env = environment(),
+) {
+  return classifyCodexLogin(await command(exe, ['login', 'status'], tmpdir(), env, signal))
 }
 const claudeSafe = ['--safe-mode', '--restricted']
 export function claudePlanStatus(raw: string) {
@@ -160,10 +182,10 @@ async function checkClaude(exe: string, signal = AbortSignal.timeout(12000)) {
   if (r.code !== 0) return '请在官方 Claude Code 中登录订阅并检查版本'
   return claudePlanStatus(r.stdout)
 }
-export async function detect(p: Profile) {
+export async function detect(p: Profile, dataRoot?: string) {
   const fmt = services[p.provider][2]
   const exe = binary(fmt, p.binary)
-  if (fmt === 'codex') return codexStatus(exe)
+  if (fmt === 'codex') return codexStatus(exe, undefined, codexEnvironment(p, environment(), dataRoot))
   if (p.provider === 'claudePlan') return checkClaude(exe)
   const r = await command(exe, ['--version'], tmpdir(), environment(), AbortSignal.timeout(10000))
   if (r.code) throw Error('无法获取版本')
@@ -344,14 +366,15 @@ export async function callCli(
   key: string | undefined,
   signal: AbortSignal,
   proxy?: string,
+  dataRoot?: string,
 ) {
   const [name, , fmt] = services[p.provider]
   const exe = binary(fmt, p.binary)
+  const env = codexEnvironment(p, environment(proxy), dataRoot)
   if (fmt === 'codex') {
-    const status = await codexStatus(exe, AbortSignal.any([signal, AbortSignal.timeout(12000)]))
-    if (status !== codexReady) throw Error(status)
+    const status = await codexStatus(exe, AbortSignal.any([signal, AbortSignal.timeout(12000)]), env)
+    if (status !== codexReady) throw new CodexSetupError(status, p.separateLogin)
   }
-  const env = environment(proxy)
   if (p.provider === 'claudePlan') {
     const status = await checkClaude(exe, AbortSignal.any([signal, AbortSignal.timeout(12000)]))
     if (status !== claudeReady) throw Error(status)
@@ -382,6 +405,8 @@ export async function callCli(
     const { args, stdin } = invocation(p, prompt, dir, kimiStdin)
     const r = await command(exe, args, dir, env, signal, stdin)
     if (r.code !== 0) {
+      if (fmt === 'codex' && deniedAtStartup(r.stderr))
+        throw new CodexSetupError(codexRestricted, p.separateLogin)
       const reason = /os error 5|access is denied|permission denied|拒绝访问/i.test(r.stderr)
         ? '，CLI 无权初始化本地目录，请在正常桌面中检查官方 CLI 能否启动'
         : /429|rate limit|usage limit/i.test(r.stderr + r.stdout)
