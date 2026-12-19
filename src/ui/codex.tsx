@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import {
   codexApi,
+  codexHomeInvalid,
   codexReady,
   codexNotFound,
   codexSignIn,
@@ -54,7 +55,7 @@ export function CodexAction({ s, p }: { s: Snapshot; p: Profile }) {
           </button>
         </>
       ) : status === codexNotFound ? (
-        <button onClick={() => set('setup')}>
+        <button className="primary" onClick={() => set('setup')}>
           <Terminal />
           安装说明
         </button>
@@ -99,9 +100,7 @@ export function CodexAction({ s, p }: { s: Snapshot; p: Profile }) {
             ) : (
               <>
                 <p>
-                  {status === codexApi
-                    ? '当前官方 CLI 使用 API Key。'
-                    : '当前官方 CLI 的数据目录无法写入。'}
+                  {status === codexApi ? '当前官方 CLI 使用 API Key。' : status + '。'}
                   OmniTeam 会为这条连接准备独立的本机目录，并调用官方 Codex 登录。
                 </p>
                 <p>
@@ -161,7 +160,9 @@ export function CodexNote({ s, p }: { s: Snapshot; p: Profile }) {
               ? '请检查应用数据目录是否可写，或在编辑中切换登录方式。'
               : status === codexApi
                 ? '独立登录可保留原有 API 配置。'
-                : '请先安装到默认的当前用户目录，再从桌面打开。仍受限时可独立登录。')}
+                : status === codexHomeInvalid
+                  ? '请检查 CODEX_HOME，或使用独立登录。原来的目录和系统设置会保留。'
+                  : '请先安装到默认的当前用户目录，再从桌面打开。仍受限时可独立登录。')}
         </span>
       </div>
     )

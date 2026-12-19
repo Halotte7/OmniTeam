@@ -17,7 +17,10 @@ import {
 } from 'lucide-react'
 import {
   available,
+  codexNotFound,
   codexReady,
+  codexSignIn,
+  needsSeparateLogin,
   channel,
   modelName,
   services,
@@ -27,6 +30,7 @@ import {
   type Snapshot,
 } from '../shared'
 import { Roster, roster } from './roster'
+import { CodexAction } from './codex'
 import { act, currentProject, emptySpec, Modal } from './common'
 
 const examples = [
@@ -85,8 +89,20 @@ export function Compose({
   const codex = enabled.find((p) => p.provider === 'codex')
   const login = codex ? s.status[codex.id] : undefined
   const loggedIn = login === codexReady
-  const canContinue = !!spec.goal.trim() && !s.connecting
+  const canContinue = !!spec.goal.trim() && !s.connecting && effective.length > 0
   const localMode = !!spec.localOnly
+  const setup = !localMode && !ready.length && enabled.length === 1 ? codex : undefined
+  const direct =
+    setup &&
+    (s.connecting === setup.id ||
+      login === codexSignIn ||
+      login === codexNotFound ||
+      (needsSeparateLogin(login) && !setup.separateLogin))
+  const hint = setup
+    ? s.codexTests?.[setup.id]?.issue || login || '正在检测 Codex…'
+    : localMode
+      ? '仅限本地已开启，请在模型连接中配置本机 Ollama。'
+      : '先添加或启用一个可用模型，配置期间会保留任务草稿。'
   const native = effective.some((p) => ['zcode', 'kimiCode'].includes(p.provider))
   const hasApi = effective.some((p) => services[p.provider][1] === 'api')
   const setSpec = (o: Partial<RequestSpec>) => set((prev) => ({ ...prev, ...o }))
@@ -141,23 +157,24 @@ export function Compose({
       <div className="intro">
         <div>
           <h1>{spec.reference ? '继续协作' : '新建团队任务'}</h1>
-          <p>团队会根据目标自动分工、协作并审核成果。</p>
+          <p role="status">{ready.length ? '团队会根据目标自动分工、协作并审核成果。' : hint}</p>
         </div>
-        <button
-          className={'connection-state' + (ready.length ? ' healthy' : '')}
-          onClick={config}
-          title={login}
-        >
-          <i />
-          {loggedIn && ready.length === 1
-            ? login
-            : ready.length
-              ? ready.length + ' 个连接可用'
-              : s.connecting
-                ? '连接中'
-                : '配置模型'}
-          <ArrowRight />
-        </button>
+        {ready.length > 0 ? (
+          <button
+            className="connection-state healthy"
+            onClick={config}
+            title={loggedIn ? login : undefined}
+          >
+            <i />
+            {loggedIn && ready.length === 1 ? login : ready.length + ' 个连接可用'}
+            <ArrowRight />
+          </button>
+        ) : setup && login && !s.connecting ? (
+          <button className="connection-state" onClick={() => act('check', setup.id)}>
+            <i />
+            重新检测
+          </button>
+        ) : null}
       </div>
       <div className="composer">
         {spec.reference && (
@@ -214,22 +231,36 @@ export function Compose({
             {spec.allowFiles ? (spec.mode === 'auto' ? '全自主' : '半自主') : '只读'}
             <ChevronDown size={13} />
           </button>
-          <button className="bare model-pick" onClick={() => open('models')}>
-            <Layers3 />
-            <span>
-              {effective.length === 1 ? modelName(effective[0]) : effective.length + ' 个候选模型'}
-            </span>
-            <ChevronDown size={13} />
-          </button>
+          {ready.length > 0 && (
+            <button className="bare model-pick" onClick={() => open('models')}>
+              <Layers3 />
+              <span>
+                {effective.length === 1
+                  ? modelName(effective[0])
+                  : effective.length
+                    ? effective.length + ' 个候选模型'
+                    : '选择模型'}
+              </span>
+              <ChevronDown size={13} />
+            </button>
+          )}
           <div className="fill" />
-          <button
-            className="primary"
-            disabled={!canContinue}
-            title="Ctrl + Enter"
-            onClick={() => open('confirm')}
-          >
-            启动团队 <ArrowUpRight />
-          </button>
+          {ready.length > 0 ? (
+            <button
+              className="primary"
+              disabled={!canContinue}
+              title="Ctrl + Enter"
+              onClick={() => open('confirm')}
+            >
+              启动团队 <ArrowUpRight />
+            </button>
+          ) : setup && direct ? (
+            <CodexAction s={s} p={setup} />
+          ) : (
+            <button className="primary" onClick={config}>
+              配置连接 <ArrowRight />
+            </button>
+          )}
         </div>
       </div>
       <div className="row summary">
@@ -242,34 +273,34 @@ export function Compose({
         <div className="fill" />
         <small>{spec.goal.length.toLocaleString()} / 6,000</small>
       </div>
-      {!effective.length && (
+      {ready.length > 0 && !effective.length && (
         <div className="notice">
-          {prior && ready.length && !selected.length
-            ? '上轮连接当前不可用，请重新选择本轮模型。'
+          {!selected.length
+            ? prior
+              ? '上轮连接当前不可用，请重新选择本轮模型。'
+              : '请至少选择一个本轮可用的模型。'
             : localMode
               ? '仅限本地已开启。请选择已安装的 Ollama 模型。'
-              : enabled.length && ready.length === 0
-                ? login || '正在检查连接…'
-                : '暂无可用模型。使用付费 API 时需设置正数预算。'}{' '}
-          {ready.length ? (
-            <button onClick={() => open('models')}>选择模型</button>
-          ) : (
-            <button onClick={config}>配置连接</button>
-          )}
+              : '使用付费 API 需先设置正数预算。'}{' '}
+          {selected.length && !localMode ? (
+            <button onClick={() => open('options')}>调整预算</button>
+          ) : null}
         </div>
       )}
-      <div className="roster-section">
-        <div className="row section-label">
-          <h3>本轮团队</h3>
-          <span /> <small>{effective.length > 1 ? '选择角色与模型' : '调整角色范围'}</small>
+      {effective.length > 0 && (
+        <div className="roster-section">
+          <div className="row section-label">
+            <h3>本轮团队</h3>
+            <span /> <small>{effective.length > 1 ? '选择角色与模型' : '调整角色范围'}</small>
+          </div>
+          <Roster
+            s={s}
+            models={effective}
+            spec={spec}
+            select={(workers, assignments) => setSpec({ workers, assignments })}
+          />
         </div>
-        <Roster
-          s={s}
-          models={effective}
-          spec={spec}
-          select={(workers, assignments) => setSpec({ workers, assignments })}
-        />
-      </div>
+      )}
       {effective.length > 0 && !team.ready && (
         <p className="notice">分工缺少匹配模型。请在「本轮团队」重新选择，或检查连接和预算。</p>
       )}
