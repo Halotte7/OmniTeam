@@ -1,53 +1,77 @@
 {
+  "host": "OmniTeam.exe",
+  "worker": "bundled",
+  "authentication": "ChatGPT via official Codex CLI",
+  "parallelOverlapMs": 10996,
+  "checks": {
+    "emptyBeforeApproval": true,
+    "approvedFilesMatch": true
+  },
   "calls": 4,
   "stages": [
     {
-      "at": 1797684590534,
+      "sequence": 1,
+      "at": 1797702592216,
       "from": "system",
       "to": "leader"
     },
     {
-      "at": 1797684602792,
+      "sequence": 1,
+      "billing": "subscription",
+      "ok": true,
+      "at": 1797702602833,
       "from": "leader",
       "to": "system",
-      "input": 13490,
-      "output": 147
+      "input": 13535,
+      "output": 131
     },
     {
-      "at": 1797684602796,
+      "sequence": 2,
+      "at": 1797702602836,
       "from": "system",
       "to": "designer"
     },
     {
-      "at": 1797684602810,
+      "sequence": 3,
+      "at": 1797702602850,
       "from": "system",
       "to": "analyst"
     },
     {
-      "at": 1797684615827,
+      "sequence": 3,
+      "billing": "subscription",
+      "ok": true,
+      "at": 1797702613846,
       "from": "analyst",
       "to": "system",
-      "input": 13422,
-      "output": 81
+      "input": 13445,
+      "output": 65
     },
     {
-      "at": 1797684618407,
+      "sequence": 2,
+      "billing": "subscription",
+      "ok": true,
+      "at": 1797702614027,
       "from": "designer",
       "to": "system",
-      "input": 13401,
-      "output": 73
+      "input": 13428,
+      "output": 61
     },
     {
-      "at": 1797684618977,
+      "sequence": 4,
+      "at": 1797702615329,
       "from": "system",
       "to": "reviewer"
     },
     {
-      "at": 1797684631651,
+      "sequence": 4,
+      "billing": "subscription",
+      "ok": true,
+      "at": 1797702626547,
       "from": "reviewer",
       "to": "system",
-      "input": 13577,
-      "output": 105
+      "input": 13608,
+      "output": 168
     }
   ],
   "files": [
@@ -55,5 +79,5 @@
     "welcome.md"
   ],
   "approved": true,
-  "commit": "bbe45cb0afa7ee69f111888441b76952e53d0087"
+  "commit": "2e7d3ba13da491459dd23109ae80174026fb46df"
 }
