@@ -5,6 +5,8 @@ import {
   type Stats,
   type Level,
   type Charge,
+  type Message,
+  type Billing,
   type Run,
   type Usage,
 } from '../shared'
@@ -91,21 +93,98 @@ export function choose(
   })
   return options.sort((a, b) => b.score - a.score)[0]
 }
+export type CallEntry = {
+  role: string
+  model: string
+  billing: Billing
+  route?: Message['route']
+  charge?: Charge
+  job?: string
+  started?: number
+  ended?: number
+}
+
+// Parallel requests can finish out of order. A crash can leave a route with no
+// receipt. Keep that dispatch visible without booking its reservation twice.
+export function callLog(run: Pick<Run, 'events'>) {
+  const calls: CallEntry[] = []
+  const pending = new Map<number, CallEntry>()
+  for (const e of run.events) {
+    if (e.route) {
+      const entry = {
+        role: e.to,
+        model: e.route.model,
+        billing: e.route.billing,
+        route: e.route,
+        job: e.job,
+        started: e.at,
+      }
+      calls.push(entry)
+      pending.set(e.route.sequence, entry)
+    }
+    if (e.charge) {
+      const seq = e.charge.sequence
+      const request = seq == null ? undefined : pending.get(seq)
+      if (request && seq != null && request.billing === e.charge.billing) {
+        request.ended = e.at
+        request.charge = e.charge
+        if (e.text) request.model = e.text
+        pending.delete(seq)
+      } else {
+        calls.push({
+          role: e.from,
+          model: e.text,
+          billing: e.charge.billing,
+          charge: e.charge,
+          job: e.job,
+          ended: e.at,
+        })
+      }
+    }
+  }
+  return calls
+}
+// Wall time with two or more measured calls. Three parallel calls count once.
+export function overlapMs(entries: CallEntry[]) {
+  const edges: { at: number; delta: number }[] = []
+  for (const call of entries) {
+    if (call.started == null || call.ended == null || call.ended <= call.started) continue
+    edges.push({ at: call.started, delta: 1 }, { at: call.ended, delta: -1 })
+  }
+  let concurrent = 0,
+    last = 0,
+    total = 0
+  for (const edge of edges.sort((a, b) => a.at - b.at)) {
+    if (concurrent >= 2) total += edge.at - last
+    concurrent += edge.delta
+    last = edge.at
+  }
+  return total
+}
 export function totals(run: Pick<Run, 'events'>) {
+  const calls = callLog(run)
   const charges = run.events.map((e) => e.charge).filter((c): c is Charge => !!c)
   const api = charges.filter((c) => c.billing === 'api')
+  const outstanding = calls.filter((c) => !c.charge)
+  const openApi = outstanding.filter((c) => c.billing === 'api').length
   const sum = (list: Charge[], f: (c: Charge) => number) => list.reduce((n, c) => n + f(c), 0)
   return {
     input: sum(charges, (c) => c.input ?? 0),
     output: sum(charges, (c) => c.output ?? 0),
-    unknown: charges.filter((c) => c.input == null || c.output == null).length,
+    hasInput: charges.some((c) => c.input != null),
+    hasOutput: charges.some((c) => c.output != null),
+    unknown: outstanding.length + charges.filter((c) => c.input == null || c.output == null).length,
+    pending: outstanding.length,
     reported: charges.filter((c) => c.input != null || c.output != null).length,
-    subscription: charges.filter((c) => c.billing === 'subscription').length,
-    api: api.length,
+    subscription: calls.filter((c) => c.billing === 'subscription').length,
+    local: calls.filter((c) => c.billing === 'local').length,
+    api: api.length + openApi,
     spent: sum(api, (c) => c.actualUsd ?? c.estimate ?? c.reserved),
     estimate: sum(api, (c) => c.estimate ?? 0),
     actual:
-      api.length && api.every((c) => c.actualUsd != null) ? sum(api, (c) => c.actualUsd!) : undefined,
-    missing: api.filter((c) => c.estimate == null).length,
+      api.length && !openApi && api.every((c) => c.actualUsd != null)
+        ? sum(api, (c) => c.actualUsd!)
+        : undefined,
+    missing: openApi + api.filter((c) => c.estimate == null).length,
   }
 }

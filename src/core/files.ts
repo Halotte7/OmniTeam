@@ -2,6 +2,8 @@ import {
   lstatSync,
   realpathSync,
   readFileSync,
+  openSync,
+  closeSync,
   readdirSync,
   writeFileSync,
   mkdirSync,
@@ -11,7 +13,7 @@ import {
 } from 'node:fs'
 import { join, resolve, relative, sep, dirname, parse, extname } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { Change, FileEdit } from '../shared'
+import type { Change, DiskCheck, DiskState, FileEdit } from '../shared'
 
 const types = new Set(
   'txt md mdx rst csv tsv json jsonc yaml yml xml toml ts tsx js cjs mjs jsx css scss less html htm vue svelte py rs go java c cpp h hpp cs rb php sql lua r swift kt dart sh ps1 bat cmd ini conf graphql tex'.split(
@@ -93,6 +95,30 @@ export function read(root: string, path: string) {
   if (s.size > 80000) throw Error('文件过大')
   return checkText(readFileSync(dest, 'utf8'))
 }
+function hasExpectedBase(root: string, path: string, before: string | null) {
+  // For a new file we never need the contents of an existing, unselected file.
+  return before === null ? !info(resolveSafe(root, path)) : read(root, path) === before
+}
+/** One local observation. Never return new file bodies or absolute paths. */
+export function checkDisk(root: string, changes: Change[], stage: 'approval' | 'done'): DiskCheck {
+  const files = changes.map(({ path, before, content }) => {
+    let state: DiskState
+    try {
+      if (stage === 'approval' && before === null) {
+        state = hasExpectedBase(root, path, null) ? 'ready' : 'occupied'
+      } else {
+        const current = read(root, path)
+        if (current === null) state = 'missing'
+        else if (stage === 'approval') state = current === before ? 'ready' : 'changed'
+        else state = current === content ? 'verified' : 'changed'
+      }
+    } catch {
+      state = 'blocked'
+    }
+    return { path, state }
+  })
+  return { at: Date.now(), files }
+}
 export function inventory(root: string) {
   exactRoot(root)
   const files: string[] = []
@@ -151,7 +177,7 @@ export function proposals(
       if (names.has(path.toLowerCase())) throw Error('同一提案出现重名文件')
       names.add(path.toLowerCase())
       const before = source.get(path) ?? null
-      if (read(root, path) !== before) throw Error('文件未获授权或已被外部修改：' + path)
+      if (!hasExpectedBase(root, path, before)) throw Error('文件未获授权或已被外部修改：' + path)
       return { path, before, content, author }
     })
     .filter((c) => c.before !== c.content)
@@ -175,7 +201,7 @@ export function applyChanges(root: string, changes: Change[]) {
   const seen = new Set()
   for (const c of changes) {
     checkText(c.content)
-    if (seen.has(c.path.toLowerCase()) || read(root, c.path) !== c.before)
+    if (seen.has(c.path.toLowerCase()) || !hasExpectedBase(root, c.path, c.before))
       throw Error('检测到文件冲突，已阻止写入：' + c.path)
     seen.add(c.path.toLowerCase())
   }
@@ -183,21 +209,31 @@ export function applyChanges(root: string, changes: Change[]) {
     for (const change of changes) {
       const dest = resolveSafe(root, change.path, true)
       const tmp = join(dirname(dest), '.omni-' + randomUUID() + '.tmp')
-      writeFileSync(tmp, change.content, { flag: 'wx', mode: 0o600 })
+      const fd = openSync(tmp, 'wx', 0o600)
       staged.push({ dest, tmp, change })
+      try {
+        writeFileSync(fd, change.content)
+      } finally {
+        closeSync(fd)
+      }
     }
     for (const s of staged) {
-      if (read(root, s.change.path) !== s.change.before) throw Error('文件写入前发生冲突')
+      if (!hasExpectedBase(root, s.change.path, s.change.before)) throw Error('文件写入前发生冲突')
       if (s.change.before === null) {
         linkSync(s.tmp, s.dest)
-        unlinkSync(s.tmp)
       } else renameSync(s.tmp, s.dest)
       done.push(s)
+      // Once linked, the target is visible even if removing its staging name fails.
+      if (s.change.before === null) unlinkSync(s.tmp)
     }
+    const check = checkDisk(root, changes, 'done')
+    if (check.files.some((f) => f.state !== 'verified')) throw Error('文件写入后未能核对全部内容')
+    return check.at
   } catch (e) {
     let incomplete = false
-    for (const { change, dest } of done.reverse()) {
+    for (const { change, dest, tmp } of done.reverse()) {
       try {
+        if (change.before === null && info(tmp)) unlinkSync(tmp)
         if (read(root, change.path) !== change.content) {
           incomplete = true
           continue
@@ -212,9 +248,8 @@ export function applyChanges(root: string, changes: Change[]) {
     throw e
   } finally {
     for (const { tmp } of staged)
-      if (info(tmp))
-        try {
-          unlinkSync(tmp)
-        } catch {}
+      try {
+        if (info(tmp)) unlinkSync(tmp)
+      } catch {}
   }
 }
