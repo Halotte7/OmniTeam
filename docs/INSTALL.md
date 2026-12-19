@@ -7,22 +7,27 @@
 推荐使用更新后的 Windows 11 x64，已验证环境为 Windows 11。安装程序允许 Windows 10 及以上版本。应用依赖当前用户可用的 [.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework) 和 [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如希望保存 Git 历史，请安装 [Git for Windows](https://git-scm.com/download/win)。没有 Git 时，每份稿件保存在独立目录。
 
 1. 从 [GitHub Releases](https://github.com/Halotte7/OmniTeam/releases) 获取一个 Windows 构建和 `SHA256SUMS.txt`。预览版未签名。使用 PowerShell 核对文件，结果应与同版本清单一致。若不一致请不要运行。
-2. 运行 `OmniTeam-0.1.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.1.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
-3. 运行 `OmniTeam.exe`。已内置 Node.js 运行时。需要用本机 Node.js 时，关闭应用后双击 `OmniTeam-Node.cmd`，要求 PATH 中有 Node.js 24 或更高版本。保留最小化的控制台，关闭工作台即可退出。
+2. 运行 `OmniTeam-0.2.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.2.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
+3. 选中桌面快捷方式选项，也可以从开始菜单打开。双击 `OmniTeam.exe` 即可，应用已带 Node.js 运行时。请保留同目录的 `runtime`、`ui`、`worker.cjs` 等文件。
 4. 首次进入时打开「模型连接」。只配置你愿意分享内容的服务。不需要账户的本地方案见下文。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.1.0-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.1.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.2.0-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.2.0-Windows-x64.zip
 ```
 
-The installer and ZIP share the same per-user data. The portable ZIP refers to the program files. It still saves data under Local AppData. The installer supports `/STANDALONE=1` to skip the uninstall registry entry and shortcuts, while retaining an uninstaller inside the chosen folder. This mode has been tested in an isolated directory. Standard registration and Start menu creation need verification in an unrestricted user session.
+The installer and ZIP share the same per-user data. The portable ZIP refers to the program files. It still saves data under Local AppData. The installer supports `/STANDALONE=1` to skip the uninstall registry entry and shortcuts, while retaining an uninstaller inside the chosen folder. This mode has been tested in an isolated directory. The standard per-user installer was also tested with its Start menu and optional desktop shortcuts. Both launch the native EXE directly.
 
 ## 选择连接 · Providers
 
 ### Codex CLI / ChatGPT
 
-按 [Codex CLI 官方说明](https://developers.openai.com/codex/cli/) 安装。选择「模型连接 → Codex CLI → 官方登录」，或在终端执行以下命令，在官方界面选择 ChatGPT。只有状态显示 ChatGPT 登录后，这个订阅连接才参与路由。
+按 [Codex CLI 官方说明](https://developers.openai.com/codex/cli/) 安装官方工具。订阅由用户自行提供。已使用 ChatGPT 登录的电脑会自动检测，不需要 API Key。初次使用时打开「模型连接 → 登录 ChatGPT」，在官方页面完成认证。也可用下方命令检查本机环境。
+
+- **登录检测**只检查官方 CLI 返回的身份和目录状态。API Key 登录、未知状态、明确的初始化权限错误均会阻止该连接参与订阅调度。
+- **试运行**需确认，会发送一条固定请求并消耗订阅用量。它检查是否收到了预期回复，不发送项目文件、目标或记忆。登录成功与试运行通过分别显示。
+- **查询额度**通过 [Codex App Server](https://developers.openai.com/codex/app-server/) 的 `account/rateLimits/read` 读取已用百分比、周期和重置时间。查询不发送模型提示词，不触发额度重置。只显示官方报告的窗口，没有数据时显示「额度未知」。快照最多保留十分钟，过了重置时间即隐藏。账号发生变化时请重新检测。快照无法换算为账单金额或可用请求数。
+- **独立登录**适用于原有 CLI 使用 API Key，或其登录目录被阻止写入时。应用为官方 CLI 设置独立的 `CODEX_HOME`，位于应用数据目录下的 `.codex-cli`。成功后才切换连接。使用同一独立目录的配置共享登录。可在「编辑」里切回默认方式。请勿分享这个目录或复制登录文件。
 
 ```powershell
 codex --version
@@ -88,12 +93,21 @@ The fixed endpoints are listed in [the provider registry](../src/shared.ts). Som
 
 Open the floating monitor with **悬浮挂件**. Drag its title area, resize with plus/minus, collapse it or pause dispatch. Stop remains available when collapsed. The approval buttons are only in the workspace. Keep the main window minimized while working in another application. Closing the native workspace stops active work. Interrupted runs are not replayed.
 
+## 团队、搜索与继续工作
+
+- 点击「本轮团队」可以限定候选成员，负责人和审核员始终保留。在「任务分工」点击「查看交接」，只看这项工作的消息和用量回执。
+- `Ctrl + N` 新建任务，`Ctrl + Enter` 打开授权确认，`Ctrl + K` 搜索当前项目的目标或交付结果。按状态筛选，最多显示最近的 100 条匹配项。导航栏底部可切换浅色和深色外观。
+- 从已完成任务点「继续协作」，可预览或移除上次交付的前 5,000 个字符。初始设置为只读、零 API 预算、不共享项目记忆或文件。保留「仅限本地」的选择。新的运行会保存引用文字，即使之后删除来源任务，该引用也会保留。
+- 「复用任务」保留原目标和文件选择供重新检查，重置为半自主、零 API 预算并移除旧引用。
+
 ## Troubleshooting
 
 | 现象 | 处理 |
 | --- | --- |
 | 模型不可用 | 在「模型连接」重新检测，检查路径、认证、能力标签或角色锁定。连续失败会暂时冷却。 |
-| Codex 能登录，调用提示本地目录无权访问 | 先在普通终端检查官方 CLI 可否正常运行。退出程序，使用 `OmniTeam-Node.cmd` 或源码 `npm start`。不要修改凭据目录权限或关闭沙箱。 |
+| 登录后提示本地目录无法写入或错误 5 | 退出程序，在当前用户的默认目录安装，从开始菜单打开，点击「重新检测」。如果应用数据目录可写，但 Codex 仍受限，可以点「独立登录」。保留原有文件权限和沙箱设置。 |
+| 安装时提示无法写入 | 核对安装包 SHA-256，确认当前用户有权安装到默认目录。受管理的设备请联系管理员。便携 ZIP 需完整解压到允许执行程序的位置。 |
+| 试运行通过后任务仍失败 | 检查订阅限制、模型可用性、代理与角色能力。试运行只验证一次调用。 |
 | 没有可用路由 | 确认本轮勾选、模型技能、API 预算、调用次数和上下文大小。预算不足以预留完整响应时，本轮不派发。 |
 | WebView2 无法启动 | 从微软安装或修复 Evergreen Runtime，检查本地数据目录是否可写。 |
 | Ollama 未列出模型 | 确认守护进程监听设置中选定的本机端口，已拉取本地模型，且没有指向远程模型。 |
