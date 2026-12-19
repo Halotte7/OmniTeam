@@ -20,10 +20,14 @@ function installed() {
   return result.status === 0 ? result.stdout : null
 }
 const initialState = installed()
-const upgrade = process.argv.includes('--upgrade-0.2.0')
-const previous = 'OmniTeam-0.2.0-Setup-x64.exe'
-const previousHash = '427a515018cb348ccdaba995bb0f557c403ebf6ba54e5a6a62dba4b998bdb4e3'
-const previousPath = join(release, 'v0.2.0', previous)
+const from = process.argv.includes('--upgrade-0.3.0') ? '0.3.0' : '0.2.0'
+const upgrade = process.argv.includes('--upgrade-' + from)
+const previous = 'OmniTeam-' + from + '-Setup-x64.exe'
+const previousHash =
+  from === '0.3.0'
+    ? '1faabeeffdfe9b2e9d026cb830b0b33fab6191674a3eac14c763627b4b74578e'
+    : '427a515018cb348ccdaba995bb0f557c403ebf6ba54e5a6a62dba4b998bdb4e3'
+const previousPath = join(release, 'v' + from, previous)
 if (upgrade) assert.equal(hash(previousPath), previousHash, 'Unexpected historical installation package')
 const zip = 'OmniTeam-' + version + '-Windows-x64.zip'
 const installer = 'OmniTeam-' + version + '-Setup-x64.exe'
@@ -85,8 +89,8 @@ try {
     run(oldInstaller, [...installArgs, '/LOG=' + resolve('.cache', 'previous-install.log')])
     run(join(target, 'OmniTeam.exe'), ['--health-check'])
     home = mkdtempSync(join(cache, 'OmniTeam-upgrade-data-'))
-    seed = await seedUpgrade(target, home)
-    console.log('OK 0.2.0 clean install, three calls and a pending proposal with no files written')
+    seed = await seedUpgrade(target, home, from)
+    console.log('OK', from, 'clean install, three calls and a pending proposal with no files written')
   }
   run(staged, [...installArgs, '/LOG=' + resolve('.cache', 'install.log')])
   verify(target)

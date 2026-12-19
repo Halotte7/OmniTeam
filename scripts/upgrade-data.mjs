@@ -64,7 +64,7 @@ async function withWorker(dir, home, fn) {
   }
 }
 
-export async function seedUpgrade(dir, home) {
+export async function seedUpgrade(dir, home, from) {
   let count = 0
   const local = createServer(async (req, res) => {
     if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'test-model' }] }))
@@ -110,7 +110,7 @@ export async function seedUpgrade(dir, home) {
         if ((await api('state')).status[id] === '本地模型可用') break
         await delay(100)
       }
-      const runId = await api('start', {
+      const request = {
         project: s.projectId,
         models: [id],
         consent: false,
@@ -127,7 +127,14 @@ export async function seedUpgrade(dir, home) {
           budget: 0,
           folder: '',
         },
-      })
+      }
+      if (from !== '0.2.0') {
+        const { project, spec } = request
+        const preview = await api('previewShared', { project, spec })
+        assert.match(preview.digest, /^[a-f0-9]{64}$/)
+        request.sharedDigest = preview.digest
+      }
+      const runId = await api('start', request)
       for (let n = 0; n < 120; n++) {
         const state = await api('state')
         if (!state.busy) {
