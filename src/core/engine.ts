@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import {
   live,
+  eligibleRoles,
+  isWorker,
   modelName,
   services,
   type Profile,
@@ -18,7 +20,7 @@ import {
   type Charge,
   type Receipt,
 } from '../shared'
-import { choose, record, totals, complexity, estimate } from './router'
+import { choose, record, totals, complexity, estimate, ConnectionBlocked } from './router'
 import { applyChanges, checkPath, checkText, proposals, safeAuto, snapshot } from './files'
 import { Workspace } from './workspace'
 import {
@@ -70,6 +72,7 @@ export class Engine {
   private ctx: string
   private ws!: Workspace
   private drafts = new Map<string, Change[]>()
+  private blocked = new Set<string>()
   private roles: Role[]
   private team: Role[]
   private maxJobs: number
@@ -81,20 +84,17 @@ export class Engine {
       throw Error('仅限本地的任务不能使用外部服务或订阅工具')
     if (spec.folder) checkPath(spec.folder, true)
     checkText(spec.goal)
+    if (spec.reference) checkText(spec.reference.text)
     if (spec.useMemory) checkText(project.memory)
     this.source = snapshot(project.root, spec.selected)
-    this.roles = roles.filter(
-      (r) =>
-        r.enabled &&
-        profiles.some(
-          (p) =>
-            p.enabled &&
-            p.skills.includes(r.skill) &&
-            (!r.pin || r.pin === p.id) &&
-            (services[p.provider][1] !== 'api' || spec.budget > 0),
-        ),
+    this.roles = eligibleRoles(roles, profiles, spec)
+    this.team = this.roles.filter(isWorker)
+    if (
+      spec.workers &&
+      (this.team.length !== spec.workers.length ||
+        spec.workers.some((id) => !this.team.some((r) => r.id === id)))
     )
-    this.team = this.roles.filter((r) => !['leader', 'reviewer'].includes(r.id))
+      throw Error('本轮选择的角色不可用，请检查角色和模型设置')
     this.role('leader')
     this.role('reviewer')
     if (!this.team.length) throw Error('请启用一个有匹配模型的工作角色')
@@ -132,8 +132,9 @@ export class Engine {
     text: string,
     job?: string,
     charge?: Charge,
+    route?: Message['route'],
   ) {
-    this.run.events.push({ at: Date.now(), kind, from, to, text, job, charge })
+    this.run.events.push({ at: Date.now(), kind, from, to, text, job, charge, route })
     this.save()
   }
   private stage(stage: Stage) {
@@ -195,20 +196,22 @@ export class Engine {
       const free = run.spec.budget - totals(run).spent - run.reserved
       const target = Math.min(3, level + n) as Level
       const pick =
-        choose(profiles, stats, role, target, text, free, excluded) ??
-        choose(profiles, stats, role, target, text, free, new Set())
+        choose(profiles, stats, role, target, text, free, new Set([...excluded, ...this.blocked])) ??
+        choose(profiles, stats, role, target, text, free, this.blocked)
       if (!pick) throw Error('无可用模型，请检查预算、冷却状态或能力配置。' + last)
       const { p, reserve } = pick
       const billing = services[p.provider][1]
-      run.calls++
+      const sequence = ++run.calls
       run.reserved += reserve
-      if (job) job.model = modelName(p)
+      if (job?.role === role.id) job.model = modelName(p)
       this.event(
         'route',
         'system',
         role.id,
         (n ? '重试 · ' : '') + '需求 L' + target + ' → L' + p.tier + ' · ' + modelName(p),
         job?.id,
+        undefined,
+        { sequence, model: modelName(p), billing, level: target, tier: p.tier, retry: n },
       )
       const start = Date.now()
       let received: Receipt | undefined,
@@ -224,11 +227,16 @@ export class Engine {
         last = describe(e)
         excluded.add(p.id)
         this.event('issue', 'system', role.id, modelName(p) + ' · ' + last, job?.id)
+        if (e instanceof ConnectionBlocked) {
+          this.blocked.add(p.id)
+          if (!choose(profiles, stats, role, target, text, free, this.blocked)) throw e
+        }
       } finally {
         const ms = Date.now() - start
         if (!this.ctrl.signal.aborted) stats[p.id] = record(stats[p.id], ok, ms)
         run.reserved = Math.max(0, run.reserved - reserve)
         const charge: Charge = {
+          sequence,
           modelId: p.id,
           billing,
           ok,
@@ -292,6 +300,7 @@ export class Engine {
         { from: role.name, question: d.ask.question, task: job.task },
         (v) => answer.parse(v),
         answerShape,
+        job,
       )
       this.event('message', peer.id, role.id, a.message, job.id)
       d = await this.ask(
@@ -309,6 +318,7 @@ export class Engine {
     if (d.changes.length) await this.ws.draft(d.changes)
     await this.gate()
     job.summary = d.message
+    job.ended = Date.now()
     job.state = 'done'
     const recipients = this.run.jobs.filter((j) => j.deps.includes(job.id)).map((j) => j.role)
     this.event('message', role.id, recipients.join(',') || 'reviewer', d.message, job.id)
@@ -327,9 +337,11 @@ export class Engine {
             j.deps.every((id) => jobs.find((d) => d.id === id)?.state === 'done'),
         )
         for (const j of ready.slice(0, spec.parallel - running.size)) {
+          j.started = Date.now()
           j.state = 'running'
           const task = this.work(j)
             .catch((e) => {
+              j.ended = Date.now()
               if (this.ctrl.signal.aborted) {
                 j.state = 'stopped'
                 return
