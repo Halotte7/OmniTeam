@@ -16,7 +16,6 @@ using System.Reflection;
 [assembly: AssemblyTitle("OmniTeam")]
 [assembly: AssemblyProduct("OmniTeam")]
 [assembly: AssemblyCompany("OmniTeam contributors")]
-[assembly: AssemblyVersion("0.2.0.0")]
 
 namespace OmniTeam {
     sealed class Surface : Form {
@@ -90,7 +89,8 @@ namespace OmniTeam {
         readonly Surface main;
         CoreWebView2Environment env;
         Surface widget;
-        bool closing,widgetWanted,workerReady;
+        bool closing,widgetWanted,workerReady,running,failed;
+        int activations;
         readonly bool verify;
         readonly bool frontend;
         Stream channel;
@@ -116,17 +116,34 @@ namespace OmniTeam {
             posFile=Path.Combine(home,"widget.txt");
             main=new Surface(this,false);
         }
-        public void Run(){
+        public void Run(System.Threading.EventWaitHandle wake,string testId){
+            System.Threading.RegisteredWaitHandle waiting=null;
             main.Shown+=async delegate{
                 try{
+                    // Only a wake signal crosses instances. No options, files or commands.
+                    waiting=System.Threading.ThreadPool.RegisterWaitForSingleObject(wake,delegate{
+                        try{main.BeginInvoke((Action)(()=>{
+                            if(!closing){activations++;ShowMain();}
+                        }));}catch(InvalidOperationException){}
+                    },null,-1,false);
                     StartWorker();
                     env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"WebView"));
                     await main.LoadSurface(env);
-                    if(verify)await Verify();
+                    if(verify)await Verify(testId);
                 }catch(Exception e){Fatal("无法启动服务。请安装 Microsoft Edge WebView2 Runtime 并检查数据目录。\n"+e.Message);}
             };
             main.FormClosing+=(s,e)=>{
                 if(closing)return;
+                if(!verify&&!failed&&running&&e.CloseReason==CloseReason.UserClosing){
+                    var choice=MessageBox.Show(main,
+                      "团队仍在工作。要停止任务并退出吗？\n\n选择“否”可最小化并继续运行。已发出的请求可能仍计入用量。",
+                      "OmniTeam",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
+                    if(choice!=DialogResult.Yes){
+                        e.Cancel=true;
+                        if(choice==DialogResult.No)main.WindowState=FormWindowState.Minimized;
+                        return;
+                    }
+                }
                 closing=true;
                 if(widget!=null)widget.Close();
                 try{
@@ -134,7 +151,8 @@ namespace OmniTeam {
                     if(!frontend && !node.HasExited && !node.WaitForExit(5000))node.Kill();
                 }catch{}
             };
-            Application.Run(main);
+            try{Application.Run(main);}
+            finally{if(waiting!=null)waiting.Unregister(null);}
             if(verify){
                 for(int attempt=0;attempt<10;attempt++){
                     try{Directory.Delete(home,true);break;}catch{System.Threading.Thread.Sleep(120);}
@@ -143,6 +161,7 @@ namespace OmniTeam {
         }
         void Fatal(string message){
             if(closing)return;
+            failed=true;
             Environment.ExitCode=1;
             if(!verify)MessageBox.Show(main,message,"OmniTeam",MessageBoxButtons.OK,MessageBoxIcon.Error);
             main.Close();
@@ -206,6 +225,7 @@ namespace OmniTeam {
                 var cmd=(string)msg["cmd"];
                 switch(cmd){
                     case "refresh":
+                        running=msg.ContainsKey("active")&&(bool)msg["active"];
                         main.Post(line);
                         if(widget!=null)widget.Post(line);
                         return;
@@ -284,7 +304,7 @@ namespace OmniTeam {
             current.SetBounds(Math.Max(area.Left,Math.Min(x,area.Right-width)),Math.Max(area.Top,Math.Min(y,area.Bottom-height)),width,height);
             current.View.ZoomFactor=scale;
         }
-        async Task Verify(){
+        async Task Verify(string testId){
             for(int i=0;i<100;i++){
                 await Task.Delay(150);
                 if(await main.View.ExecuteScriptAsync("!!document.querySelector('.compose')")=="true"){
@@ -292,7 +312,17 @@ namespace OmniTeam {
                     for(int k=0;k<80;k++){
                         await Task.Delay(150);
                         if(widget!=null&&widget.View.CoreWebView2!=null&&widget.TopMost&&await widget.View.ExecuteScriptAsync("!!document.querySelector('.monitor')")=="true"){
-                            Environment.ExitCode=0;main.Close();return;
+                            main.WindowState=FormWindowState.Minimized;
+                            if(main.WindowState!=FormWindowState.Minimized)throw new Exception("无法最小化测试窗口");
+                            using(var second=Process.Start(new ProcessStartInfo(Application.ExecutablePath,"--test-profile "+testId){UseShellExecute=false})){
+                                for(int j=0;j<100;j++){
+                                    await Task.Delay(60);
+                                    if(second.HasExited&&second.ExitCode==0&&activations==1&&main.WindowState!=FormWindowState.Minimized){
+                                        Environment.ExitCode=0;main.Close();return;
+                                    }
+                                }
+                                throw new Exception("重复启动未恢复原窗口");
+                            }
                         }
                     }
                     break;
@@ -312,13 +342,20 @@ namespace OmniTeam {
                 if(args.Length!=2||!Guid.TryParseExact(args[1],"N",out testId)){Environment.ExitCode=2;return;}
                 testProfile=testId.ToString("N");
             }
-            bool independent=verify||testProfile!=null;
+            var instance=verify?Guid.NewGuid().ToString("N"):testProfile;
             #if DEBUG
-            independent=true;
+            if(instance==null)instance=Guid.NewGuid().ToString("N");
             #endif
-            using(var mutex=new System.Threading.Mutex(true,independent?"Local\\OmniTeam-"+Guid.NewGuid():"Local\\OmniTeam-Desktop-01",out owner)){
-                if(!owner){MessageBox.Show("OmniTeam 正在运行，请切换到工作台。","OmniTeam");return;}
-                try{new Host(verify,args.Length==1&&args[0]=="--view"&&Console.IsInputRedirected&&Console.IsOutputRedirected,testProfile).Run();}
+            var key=instance==null?"Local\\OmniTeam-Desktop-01":"Local\\OmniTeam-Test-"+instance;
+            bool newSignal;
+            using(var wake=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,key+"-Show",out newSignal))
+            using(var mutex=new System.Threading.Mutex(true,key,out owner)){
+                if(!owner){
+                    if(!newSignal)wake.Set();
+                    else if(instance==null)MessageBox.Show("旧版 OmniTeam 正在运行，请切换到原窗口。","OmniTeam");
+                    return;
+                }
+                try{new Host(verify,args.Length==1&&args[0]=="--view"&&Console.IsInputRedirected&&Console.IsOutputRedirected,testProfile).Run(wake,instance);}
                 catch(UnauthorizedAccessException){
                     Environment.ExitCode=1;
                     if(!verify&&testProfile==null)MessageBox.Show("Windows 拒绝了对应用数据目录的写入。请使用 OmniTeam 安装包的默认位置（当前用户）安装并打开，或联系设备管理员检查目录权限。无需以管理员身份运行。","OmniTeam",MessageBoxButtons.OK,MessageBoxIcon.Warning);
