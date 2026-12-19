@@ -21,6 +21,7 @@ import {
   channel,
   modelName,
   services,
+  type SharedPreview,
   type Profile,
   type RequestSpec,
   type Snapshot,
@@ -49,18 +50,32 @@ const examples = [
   ],
 ] as const
 
-export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; config: () => void }) {
+export function Compose({
+  s,
+  seed,
+  prior,
+  config,
+}: {
+  s: Snapshot
+  seed?: RequestSpec
+  prior?: string[]
+  config: () => void
+}) {
   const [spec, set] = useState<RequestSpec>(seed || emptySpec)
   const [modal, open] = useState('')
   const [files, load] = useState<{ files: string[]; truncated: boolean }>()
   const [query, filter] = useState('')
-  const [muted, mute] = useState<string[]>([])
+  const [chosen, choose] = useState<string[] | undefined>(prior)
+  const opted = (id: string) => !chosen || chosen.includes(id)
   const [consent, allow] = useState(false)
   const [submitting, submit] = useState(false)
+  const [preview, setPreview] = useState<SharedPreview>()
+  const [issue, setIssue] = useState('')
+  const [revision, reload] = useState(0)
   const project = currentProject(s)
   const enabled = s.profiles.filter((p) => p.enabled),
     ready = enabled.filter((p) => available(p, s.status[p.id])),
-    selected = ready.filter((p) => !muted.includes(p.id)),
+    selected = ready.filter((p) => opted(p.id)),
     effective = selected.filter((p) =>
       spec.localOnly
         ? services[p.provider][1] === 'local'
@@ -78,8 +93,27 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
   useEffect(() => {
     if (modal === 'files') void act('files').then(load)
   }, [modal])
+  // Changing a routing checkbox must not silently accept changes on disk.
+  useEffect(() => {
+    setPreview(undefined)
+    setIssue('')
+    if (modal !== 'confirm') return
+    let stale = false
+    act('previewShared', { project: project.id, spec }).then(
+      (data) => {
+        if (!stale) setPreview(data)
+      },
+      (error) => {
+        if (!stale) setIssue(error.message)
+      },
+    )
+    return () => {
+      stale = true
+    }
+  }, [modal, project.id, revision])
   const close = () => open('')
   async function start() {
+    if (!preview || submitting) return
     submit(true)
     try {
       await act('start', {
@@ -87,14 +121,19 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
         project: project.id,
         models: effective.map((p) => p.id),
         consent,
+        sharedDigest: preview.digest,
       })
       close()
+    } catch (error) {
+      setPreview(undefined)
+      setIssue(error instanceof Error ? error.message : '无法发起任务')
     } finally {
       submit(false)
     }
   }
   function flip(p: Profile) {
-    mute(muted.includes(p.id) ? muted.filter((i) => i !== p.id) : [...muted, p.id])
+    const ids = chosen ?? enabled.map((m) => m.id)
+    choose(ids.includes(p.id) ? ids.filter((id) => id !== p.id) : [...ids, p.id])
     allow(false)
   }
   return (
@@ -205,23 +244,34 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
       </div>
       {!effective.length && (
         <div className="notice">
-          {localMode
-            ? '仅限本地已开启。请选择已安装的 Ollama 模型。'
-            : enabled.length && ready.length === 0
-              ? login || '正在检查连接…'
-              : '暂无可用模型。使用付费 API 时需设置正数预算。'}{' '}
-          <button onClick={config}>配置连接</button>
+          {prior && ready.length && !selected.length
+            ? '上轮连接当前不可用，请重新选择本轮模型。'
+            : localMode
+              ? '仅限本地已开启。请选择已安装的 Ollama 模型。'
+              : enabled.length && ready.length === 0
+                ? login || '正在检查连接…'
+                : '暂无可用模型。使用付费 API 时需设置正数预算。'}{' '}
+          {ready.length ? (
+            <button onClick={() => open('models')}>选择模型</button>
+          ) : (
+            <button onClick={config}>配置连接</button>
+          )}
         </div>
       )}
       <div className="roster-section">
         <div className="row section-label">
           <h3>本轮团队</h3>
-          <span /> <small>调整角色范围</small>
+          <span /> <small>{effective.length > 1 ? '选择角色与模型' : '调整角色范围'}</small>
         </div>
-        <Roster s={s} models={effective} spec={spec} select={(workers) => setSpec({ workers })} />
+        <Roster
+          s={s}
+          models={effective}
+          spec={spec}
+          select={(workers, assignments) => setSpec({ workers, assignments })}
+        />
       </div>
       {effective.length > 0 && !team.ready && (
-        <p className="notice">有成员缺少匹配的模型，请调整角色范围或检查模型能力。</p>
+        <p className="notice">分工缺少匹配模型。请在「本轮团队」重新选择，或检查连接和预算。</p>
       )}
       <div className="examples">
         <div className="row section-label">
@@ -395,96 +445,132 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
       )}
       {(modal === 'models' || modal === 'confirm') && (
         <Modal name={modal === 'confirm' ? '确认本轮授权' : '本轮候选模型'} close={close}>
-          {modal === 'confirm' && (
-            <>
-              <h3>{project.name}</h3>
-              <p className="wrap">{spec.goal}</p>
-              {spec.reference && (
-                <details>
-                  <summary>共享上轮交付 · {spec.reference.text.length} 字符</summary>
-                  <div className="excerpt">{spec.reference.text}</div>
-                </details>
+          <div className={modal === 'confirm' ? 'auth-columns' : 'model-scope'}>
+            {modal === 'confirm' && (
+              <div className="auth-project">
+                <h3>
+                  <FileText size={16} />
+                  {project.name}
+                </h3>
+                <p className="wrap">{spec.goal.trim()}</p>
+                {spec.reference && (
+                  <details>
+                    <summary>共享上轮交付 · {spec.reference.text.length} 字符</summary>
+                    <div className="excerpt">{spec.reference.text}</div>
+                  </details>
+                )}
+                {spec.workers && (
+                  <p>候选成员包括 {team.pool.map((r) => r.name).join('、')}，另有负责人和审核员。</p>
+                )}
+                <p>
+                  共享 {spec.selected.length} 个文件{preview?.memory ? '及项目记忆' : ''}。
+                  {spec.allowFiles
+                    ? spec.mode === 'auto'
+                      ? '低风险新文本可自动写入'
+                      : '所有改动需你批准'
+                    : '只读，不写入文件'}
+                  。{spec.folder && spec.allowFiles ? '限定目录 ' + spec.folder + '/。' : ''}
+                </p>
+                {preview && (preview.memory || preview.files.length > 0) && (
+                  <SharedContent preview={preview} />
+                )}
+              </div>
+            )}
+            <div className="auth-routing">
+              {modal === 'confirm' && (
+                <h3>
+                  <Layers3 size={16} />
+                  本轮模型 · 已选 {effective.length} 个
+                </h3>
               )}
-              {spec.workers && (
-                <p>候选成员包括 {team.pool.map((r) => r.name).join('、')}，另有负责人和审核员。</p>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={localMode}
+                  onChange={(e) => {
+                    setSpec({ localOnly: e.target.checked })
+                    allow(false)
+                  }}
+                />
+                仅限本地，关闭本轮所有外部 API 和订阅工具
+              </label>
+              <p>
+                {localMode
+                  ? '仅使用本机 Ollama。请确认守护进程受信任且已关闭云端功能。'
+                  : '任务内容、所选文件和团队回复会按需发送给勾选的模型，包括失败后的备选模型。'}
+              </p>
+              {prior && <small>已沿用上一轮的连接范围。若需新增连接，请在这里勾选。</small>}
+              {!!spec.assignments?.length && (
+                <div className="pin-summary">
+                  <strong>本轮指定模型</strong>
+                  {spec.assignments.map((a) => {
+                    const model = effective.find((m) => m.id === a.model)
+                    return (
+                      <div className="row" key={a.role}>
+                        <span>{s.roles.find((r) => r.id === a.role)?.name || '角色不可用'}</span>
+                        <span>{model ? modelName(model) : '不可用，请重新选择'}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+              {enabled.map((p) => (
+                <label key={p.id} className="row modelline">
+                  <input
+                    type="checkbox"
+                    disabled={
+                      !available(p, s.status[p.id]) ||
+                      (localMode && services[p.provider][1] !== 'local') ||
+                      (services[p.provider][1] === 'api' && !spec.budget)
+                    }
+                    checked={effective.some((x) => x.id === p.id)}
+                    onChange={() => flip(p)}
+                  />
+                  <div className="fill">
+                    <strong>{modelName(p)}</strong>
+                    <small>{p.endpoint || s.status[p.id] || channel[services[p.provider][1]]}</small>
+                  </div>
+                  {localMode && services[p.provider][1] !== 'local'
+                    ? '已隔离'
+                    : !available(p, s.status[p.id])
+                      ? '不可用'
+                      : services[p.provider][1] === 'api' && !spec.budget
+                        ? '预算已关闭'
+                        : 'L' + p.tier}
+                </label>
+              ))}
+              {native && (
+                <label className="row notice">
+                  <input type="checkbox" checked={consent} onChange={(e) => allow(e.target.checked)} />
+                  我已确认 Kimi Code / Zcode 使用订阅账户，并信任本机 CLI
+                  配置及扩展。额度无法读取，提示词可能出现在本机进程参数中。
+                </label>
               )}
               <p>
-                共享 {spec.selected.length} 个文件{spec.useMemory && project.memory ? '及项目记忆' : ''}
-                。
-                {spec.allowFiles
-                  ? spec.mode === 'auto'
-                    ? '低风险新文本可自动写入'
-                    : '所有改动需你批准'
-                  : '只读，不写入文件'}
-                。{spec.folder && spec.allowFiles ? '限定目录 ' + spec.folder + '/。' : ''}
+                {spec.calls} 次调用上限，{spec.parallel} 个并行任务。
+                {hasApi && spec.budget
+                  ? 'API 预算 $' + spec.budget + '，为估算控制。'
+                  : '不使用付费 API。'}
               </p>
-            </>
-          )}
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={localMode}
-              onChange={(e) => {
-                setSpec({ localOnly: e.target.checked })
-                allow(false)
-              }}
-            />
-            仅限本地，关闭本轮所有外部 API 和订阅工具
-          </label>
-          <p>
-            {localMode
-              ? '仅使用本机 Ollama。请确认守护进程受信任且已关闭云端功能。'
-              : '任务内容、所选文件和团队回复会按需发送给勾选的模型，包括失败后的备选模型。'}
-          </p>
-          {enabled.map((p) => (
-            <label key={p.id} className="row modelline">
-              <input
-                type="checkbox"
-                disabled={
-                  !available(p, s.status[p.id]) || (localMode && services[p.provider][1] !== 'local')
-                }
-                checked={
-                  (!localMode || services[p.provider][1] === 'local') &&
-                  available(p, s.status[p.id]) &&
-                  !muted.includes(p.id)
-                }
-                onChange={() => flip(p)}
-              />
-              <div className="fill">
-                <strong>{modelName(p)}</strong>
-                <small>{p.endpoint || s.status[p.id] || channel[services[p.provider][1]]}</small>
-              </div>
-              {localMode && services[p.provider][1] !== 'local'
-                ? '已隔离'
-                : !available(p, s.status[p.id])
-                  ? '不可用'
-                  : services[p.provider][1] === 'api' && !spec.budget
-                    ? '预算已关闭'
-                    : 'L' + p.tier}
-            </label>
-          ))}
-          {native && (
-            <label className="row notice">
-              <input type="checkbox" checked={consent} onChange={(e) => allow(e.target.checked)} />
-              我已确认 Kimi Code / Zcode 使用订阅账户，并信任本机 CLI
-              配置及扩展。额度无法读取，提示词可能出现在本机进程参数中。
-            </label>
-          )}
-          <p>
-            {spec.calls} 次调用上限，{spec.parallel} 个并行任务。
-            {hasApi && spec.budget ? 'API 预算 $' + spec.budget + '，为估算控制。' : '不使用付费 API。'}
-          </p>
-          {modal === 'confirm' && !team.ready && (
-            <p className="notice">
-              请选择可用的连接，确保负责人、审核员和至少一名执行成员均有匹配模型。
-            </p>
+              {modal === 'confirm' && !team.ready && (
+                <p className="notice">
+                  请选择可用的连接，确保负责人、审核员和至少一名执行成员均有匹配模型。
+                </p>
+              )}
+            </div>
+          </div>
+          {modal === 'confirm' && issue && (
+            <div className="notice preview-issue" role="alert">
+              <span>{issue}</span>
+              <button onClick={() => reload((n) => n + 1)}>重新预览</button>
+            </div>
           )}
           <div className="row end">
             <button onClick={() => open('options')}>调整限制</button>
             {modal === 'confirm' ? (
               <button
                 className="primary"
-                disabled={!team.ready || !canContinue || submitting || (native && !consent)}
+                disabled={!preview || !team.ready || !canContinue || submitting || (native && !consent)}
                 onClick={start}
               >
                 确认并运行
@@ -498,5 +584,34 @@ export function Compose({ s, seed, config }: { s: Snapshot; seed?: RequestSpec; 
         </Modal>
       )}
     </div>
+  )
+}
+
+function SharedContent({ preview }: { preview: SharedPreview }) {
+  const { memory, files } = preview
+  const count = files.reduce((n, f) => n + f.content.length, memory.length)
+  return (
+    <details className="shared-content">
+      <summary>预览共享内容 · {count.toLocaleString()} 字符</summary>
+      <small>派发前会重新核对。若内容变化，本轮不会启动。</small>
+      {memory && (
+        <section>
+          <strong>项目记忆</strong>
+          <div className="excerpt" dir="auto">
+            {memory}
+          </div>
+        </section>
+      )}
+      {files.map((f) => (
+        <section key={f.path}>
+          <strong>
+            <bdi>{f.path}</bdi>
+          </strong>
+          <div className="excerpt" dir="auto">
+            {f.content || <i>空文件</i>}
+          </div>
+        </section>
+      ))}
+    </details>
   )
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useLayoutEffect } from 'react'
 import { diffLines } from 'diff'
 import {
   AlertTriangle,
@@ -7,11 +7,12 @@ import {
   ChevronRight,
   ChevronUp,
   ExternalLink,
+  Expand,
   FileCode2,
   CornerDownRight,
   FolderGit2,
   FolderOpen,
-  GitBranch,
+  FileDown,
   GripVertical,
   History,
   Minus,
@@ -21,7 +22,10 @@ import {
 } from 'lucide-react'
 import { live, stageNames, type Run, type Snapshot, type Change } from '../shared'
 import { WorkPlan, Elapsed, stateName } from './activity'
+import { ReportDialog } from './report'
+import { Usage } from './usage'
 import { RunQuota } from './quota'
+import { DeliveryReceipt, useDiskCheck } from './delivery'
 import { totals } from '../core/router'
 import { act, Avatar, Controls, Copy, formatTime, member, Modal, Pill, progress, usd } from './common'
 const count = (n: number) => n.toLocaleString('en-US')
@@ -89,7 +93,7 @@ function Meter({ r }: { r: Run }) {
   return (
     <div className="meter">
       <div>
-        <small>Token{t.unknown ? ' · 部分未知' : ''}</small>
+        <small>Token{t.unknown ? (t.reported ? ' · 部分未知' : ' · 未知') : ''}</small>
         <b>{t.reported ? count(t.input + t.output) : '—'}</b>
       </div>
       <div>
@@ -308,69 +312,36 @@ function Transcript({ r, filter, select }: { r: Run; filter: string; select: (id
     </div>
   )
 }
-function Usage({ r, s }: { r: Run; s: Snapshot }) {
-  const t = totals(r)
+
+function TaskHeading({ goal, show }: { goal: string; show: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [long, setLong] = useState(false)
+  useLayoutEffect(() => {
+    const el = heading.current!
+    const measure = () => setLong(el.scrollHeight > el.clientHeight + 1)
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    measure()
+    return () => observer.disconnect()
+  }, [goal])
   return (
-    <div className="usage">
-      <h3>
-        本轮调用 {r.calls} / {r.spec.calls}
-      </h3>
-      <p>
-        {t.reported
-          ? '已报告输入 ' + count(t.input) + '，输出 ' + count(t.output) + '。'
-          : '尚无 Token 回执。'}
-        {t.unknown ? '另有 ' + t.unknown + ' 次用量不全。' : ''}
-        <RunQuota s={s} r={r} />。
-      </p>
-      <p>
-        API 预算 {usd(r.spec.budget)}，已预留 {usd(r.reserved)}，估算 {usd(t.estimate)}
-        {t.missing ? '（缺少 ' + t.missing + ' 次回执）' : ''}。实际费用
-        {!t.api ? '无 API 调用' : t.actual == null ? '未知，请核对服务商账单' : usd(t.actual)}。
-      </p>
-      <table>
-        <thead>
-          <tr>
-            <th>角色 / 模型</th>
-            <th>输入</th>
-            <th>输出</th>
-            <th>耗时</th>
-            <th>费用</th>
-          </tr>
-        </thead>
-        <tbody>
-          {r.events
-            .filter((e) => e.charge)
-            .map((e, i) => {
-              const c = e.charge!
-              return (
-                <tr key={i}>
-                  <td>
-                    {member(r, e.from)}
-                    {!c.ok && ' · 失败'}
-                    <small>{e.text}</small>
-                  </td>
-                  <td>{c.input ?? '—'}</td>
-                  <td>{c.output ?? '—'}</td>
-                  <td>{(c.ms / 1000).toFixed(1)}s</td>
-                  <td>
-                    {c.billing === 'local'
-                      ? '本地'
-                      : c.billing === 'subscription'
-                        ? '订阅'
-                        : c.actualUsd != null
-                          ? usd(c.actualUsd)
-                          : c.estimate != null
-                            ? '估 ' + usd(c.estimate)
-                            : '未知'}
-                  </td>
-                </tr>
-              )
-            })}
-        </tbody>
-      </table>
+    <div className="task-heading">
+      <h2 ref={heading}>{goal}</h2>
+      {long && (
+        <button
+          className="bare icon"
+          aria-label="查看完整目标"
+          aria-haspopup="dialog"
+          title="查看完整目标"
+          onClick={show}
+        >
+          <Expand />
+        </button>
+      )}
     </div>
   )
 }
+
 export function RunPage({
   s,
   r,
@@ -387,6 +358,8 @@ export function RunPage({
   )
   const [modal, open] = useState('')
   const [filter, select] = useState('')
+  const disk = useDiskCheck(r)
+  const [writing, setWriting] = useState(false)
   const focus = (id: string) => {
     select(id)
     set('交接记录')
@@ -423,7 +396,7 @@ export function RunPage({
               </button>
             )}
           </div>
-          <h2>{r.spec.goal}</h2>
+          <TaskHeading goal={r.spec.goal} show={() => open('goal')} />
           {r.paused && <p>暂停派发中。在途请求仍可能产生用量，恢复后继续。</p>}
           {r.error && (
             <div className="notice">
@@ -452,6 +425,7 @@ export function RunPage({
           {view === '任务分工' && <WorkPlan r={r} select={focus} />}
           {view === '文件变更' && (
             <>
+              <DeliveryReceipt r={r} disk={disk} />
               {!r.changes.length && <p>暂无合并后的变更。</p>}
               {r.changes.map((c) => (
                 <Delta key={c.path} c={c} />
@@ -461,6 +435,9 @@ export function RunPage({
           {view === '交付结果' &&
             (r.result ? (
               <div className="delivery">
+                {r.stage === 'done' && <DeliveryReceipt r={r} disk={disk} />}
+                {r.stage === 'approval' && <p className="muted">审核稿尚未写入。请先核对文件变更。</p>}
+                {r.stage === 'rejected' && <p className="muted">已拒绝本轮写入。以下为审核时的答复。</p>}
                 <h3>审核结论</h3>
                 <p>{r.result}</p>
                 <Copy text={r.result} label="复制结果" />
@@ -502,7 +479,12 @@ export function RunPage({
             <button onClick={() => act('approve', { runId: r.id, accept: false })}>拒绝</button>
             <button
               className="primary"
-              onClick={() => (view === '文件变更' ? open('approve') : set('文件变更'))}
+              disabled={disk.busy && view === '文件变更'}
+              onClick={async () => {
+                if (view !== '文件变更') return set('文件变更')
+                if (await disk.refresh()) open('approve')
+                else document.querySelector('.receipt')?.scrollIntoView({ block: 'nearest' })
+              }}
             >
               {view === '文件变更' ? '批准写入' : '查看差异'}
             </button>
@@ -543,23 +525,55 @@ export function RunPage({
           <RunQuota s={s} r={r} /> ·{' '}
           {r.spec.budget ? 'API 预算 ' + usd(r.spec.budget) : '未启用 API 预算'}
         </p>
-        <div className="row">
-          <GitBranch size={16} />
-          <small>{r.commit ? 'Git ' + r.commit.slice(0, 8) : '独立工作区'}</small>
+        <div className="row archive-tools">
+          <button
+            className="bare"
+            aria-label="查看本轮快照"
+            title="打开本轮文件快照"
+            onClick={() => act('reveal', 'history')}
+          >
+            <FolderGit2 />
+            查看快照
+          </button>
+          <small>{r.commit ? r.commit.slice(0, 8) : '独立工作区'}</small>
+          <div className="fill" />
+          {!live(r.stage) && (
+            <button
+              className="bare icon"
+              title="删除本轮记录"
+              aria-label="删除本轮记录"
+              onClick={() => open('forget')}
+            >
+              <Trash2 />
+            </button>
+          )}
         </div>
-        <button className="full" onClick={() => act('reveal', 'history')}>
-          <FolderGit2 />
-          查看本轮快照
-        </button>
         {!live(r.stage) && (
-          <button className="bare full muted" onClick={() => open('forget')}>
-            <Trash2 />
-            删除本轮记录
+          <button className="full" onClick={() => open('report')}>
+            <FileDown />
+            导出报告
           </button>
         )}
       </aside>
+      {modal === 'goal' && (
+        <Modal name="完整任务目标" close={() => open('')}>
+          <p className="full-goal">{r.spec.goal}</p>
+          <div className="row end">
+            <Copy text={r.spec.goal} label="复制目标" />
+            <button className="primary" onClick={() => open('')}>
+              完成
+            </button>
+          </div>
+        </Modal>
+      )}
+      {modal === 'report' && <ReportDialog r={r} close={() => open('')} />}
       {modal === 'approve' && (
-        <Modal name="确认写入项目" close={() => open('')}>
+        <Modal
+          name="确认写入项目"
+          close={() => {
+            if (!writing) open('')
+          }}
+        >
           <p>将下列审核后的文本写入项目。不会执行文件中的命令。请先核对差异，特别是代码和配置。</p>
           {r.changes.map((c) => (
             <p key={c.path}>
@@ -567,12 +581,25 @@ export function RunPage({
             </p>
           ))}
           <div className="row end">
-            <button onClick={() => open('')}>取消</button>
+            <button disabled={writing} onClick={() => open('')}>
+              取消
+            </button>
             <button
               className="primary"
+              disabled={writing}
               onClick={async () => {
-                await act('approve', { runId: r.id, accept: true })
-                open('')
+                setWriting(true)
+                try {
+                  await act('approve', { runId: r.id, accept: true })
+                } catch (e) {
+                  // Surface disk conflicts next to the affected path. A toast would
+                  // outlive a subsequent successful retry and obscure the receipt.
+                  if (await disk.refresh()) throw e
+                  document.querySelector('.receipt')?.scrollIntoView({ block: 'nearest' })
+                } finally {
+                  setWriting(false)
+                  open('')
+                }
               }}
             >
               确认写入
@@ -582,7 +609,7 @@ export function RunPage({
       )}
       {modal === 'forget' && (
         <Modal name="删除本轮记录？" close={() => open('')}>
-          <p>本轮消息、提案、私有 Git 快照将永久删除。项目文件和已保存记忆不受影响。</p>
+          <p>本轮消息、提案、私有 Git 快照将永久删除。项目文件、已保存记忆和已导出的报告不受影响。</p>
           <button className="danger right" onClick={() => act('forget', r.id)}>
             永久删除记录
           </button>
