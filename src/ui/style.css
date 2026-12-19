@@ -372,6 +372,9 @@ header .project span,
   white-space: nowrap;
 }
 .recentlist small {
+  display: flex;
+  gap: 6px;
+  align-items: center;
   font-size: 11px;
   margin-top: 4px;
 }
@@ -679,6 +682,175 @@ main {
 [dir='rtl'] .handoff-line svg {
   transform: scaleX(-1);
 }
+.model-assignments {
+  font-size: 13px;
+}
+.model-assignments summary {
+  font-weight: 650;
+  color: var(--blue);
+}
+.model-assignments p {
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.model-assignments label.row {
+  display: grid;
+  grid-template-columns: minmax(75px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  margin-top: 8px;
+}
+.model-assignments select {
+  font-size: 12px;
+  min-width: 0;
+  padding: 7px;
+}
+.model-assignments button {
+  color: var(--blue);
+  margin-top: 8px;
+  font-size: 12px;
+}
+.auth-columns,
+.auth-project,
+.auth-routing {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 12px;
+}
+.auth-columns {
+  gap: 18px;
+}
+.auth-columns h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+}
+.auth-columns h3 svg {
+  color: var(--blue);
+  flex-shrink: 0;
+}
+.auth-project p.wrap {
+  flex-shrink: 0;
+}
+.auth-columns .modelline {
+  min-width: 0;
+}
+.auth-columns .modelline .fill {
+  min-width: 0;
+}
+.auth-routing .modelline:has(input:disabled) {
+  color: var(--muted);
+}
+@container workspace (min-width:875px) {
+  dialog:has(.auth-columns) {
+    width: min(892px, 94vw);
+  }
+  .modalbody:has(.auth-columns) {
+    gap: 18px;
+  }
+  .auth-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 23px;
+    align-items: start;
+  }
+  .auth-project,
+  .auth-columns .auth-routing {
+    max-height: min(56vh, 560px);
+    overflow: auto;
+    padding-inline-end: 6px;
+  }
+  .auth-project {
+    padding-inline-end: 18px;
+    border-inline-end: 1px solid var(--line);
+    align-self: stretch;
+  }
+  .auth-columns > * > * {
+    flex-shrink: 0;
+  }
+  .modalbody:has(.auth-columns) > .row.end {
+    padding-block-start: 14px;
+    border-block-start: 1px solid var(--line);
+  }
+}
+.shared-content {
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 13px;
+  overflow-wrap: anywhere;
+}
+.shared-content summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--blue);
+}
+.shared-content section,
+.shared-content small {
+  display: block;
+  margin-block-start: 8px;
+}
+.shared-content .excerpt {
+  margin-top: 4px;
+  max-height: min(165px, 28vh);
+}
+.preview-issue {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.preview-issue span {
+  flex: 1 1 200px;
+}
+.pin-summary {
+  font-size: 13px;
+  padding: 12px 14px;
+  background: var(--wash);
+  border-radius: 10px;
+}
+.pin-summary .row {
+  justify-content: space-between;
+  font-size: 12px;
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+.pin-summary .row span:last-child {
+  text-align: end;
+  color: var(--muted);
+}
+@container workspace (min-width:875px) {
+  dialog:has(.model-assignments[open]) {
+    width: min(880px, 94vw);
+  }
+  .modalbody:has(.model-assignments[open]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    column-gap: 22px;
+  }
+  .modalbody:has(.model-assignments[open]) > :is(p, .row.end) {
+    grid-column: 1/-1;
+  }
+  .modalbody:has(.model-assignments[open]) .rolechoices {
+    max-height: 42vh;
+  }
+  .model-assignments[open] {
+    grid-column: 2;
+    grid-row: 2/4;
+    max-height: calc(42vh + 50px);
+    overflow: auto;
+  }
+  .model-assignments[open] label.row {
+    display: block;
+  }
+  .model-assignments[open] select {
+    margin-top: 4px;
+  }
+}
 .rolechoices {
   max-height: 45vh;
   overflow: auto;
@@ -847,7 +1019,8 @@ dialog::backdrop {
   align-self: flex-end;
 }
 .modalbody p.wrap {
-  max-height: 140px;
+  max-height: 10.2em;
+  line-height: 1.7;
   overflow: auto;
 }
 label {
@@ -1199,10 +1372,32 @@ summary {
 .runtitle {
   padding: 28px 32px 10px;
 }
-.runtitle h2 {
+.task-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   margin: 14px 0 8px;
-  max-height: 110px;
+}
+.task-heading button {
+  color: var(--muted);
+  flex: none;
+}
+.full-goal {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.9;
+  max-height: 56vh;
   overflow: auto;
+  color: var(--ink);
+}
+.runtitle h2 {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   font-size: 19px;
@@ -1228,8 +1423,8 @@ summary {
   height: 7px;
   border-radius: 50%;
 }
-.dot {
-  margin-right: 6px;
+.recentlist .dot {
+  margin: 0;
 }
 .planning,
 .working,
@@ -1487,6 +1682,100 @@ summary {
 .detail .full {
   margin-top: 12px;
 }
+.archive-tools {
+  gap: 5px;
+  border-block-start: 1px solid var(--line);
+  padding-top: 12px;
+}
+.archive-tools .bare {
+  padding-inline: 4px;
+  color: var(--muted);
+}
+.archive-tools .icon:hover {
+  color: var(--red);
+}
+.archive-tools small {
+  font:
+    11px Plex,
+    'Microsoft YaHei UI',
+    monospace;
+}
+dialog:has(.report-preview) {
+  width: min(704px, 95vw);
+}
+.report-options .row svg,
+.report-actions > svg {
+  color: var(--teal);
+}
+.report-options p {
+  font-size: 13px;
+  margin-block: 6px 10px;
+}
+.scope-grid {
+  display: flex;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.scope-grid label.row {
+  font-size: 13px;
+  cursor: pointer;
+  gap: 6px;
+}
+.scope-grid .bare {
+  color: var(--blue);
+  padding: 2px 4px;
+  font-size: 12px;
+  min-height: 24px;
+}
+.report-preview {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  font:
+    13px/1.8 Plex,
+    'Microsoft YaHei UI',
+    monospace;
+  padding: 14px 16px;
+  height: clamp(155px, 41vh, 410px);
+  flex: none;
+}
+@container workspace (max-width:460px) {
+  .report-preview {
+    height: clamp(114px, 26vh, 220px);
+    padding: 10px;
+    font-size: 12px;
+  }
+  dialog:has(.report-preview) .modalbody {
+    gap: 10px;
+  }
+  .scope-grid {
+    gap: 6px 11px;
+  }
+  .scope-grid label.row {
+    font-size: 12px;
+  }
+  .report-options p {
+    font-size: 12px;
+  }
+}
+.report-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.report-actions .fill {
+  min-width: min(185px, 100%);
+}
+.report-actions small {
+  display: block;
+  line-height: 1.6;
+}
+.report-actions b {
+  font-size: 13px;
+}
 .meter {
   display: flex;
   justify-content: space-between;
@@ -1517,6 +1806,70 @@ summary {
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
+}
+.receipt {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--wash);
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+.receipt > .row {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.receipt svg {
+  color: var(--teal);
+  width: 19px;
+}
+.receipt button svg {
+  color: inherit;
+  width: 15px;
+}
+.receipt button {
+  font-size: 12px;
+}
+.receipt .fill {
+  min-width: min(165px, 90%);
+}
+.receipt small {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.receipt.conflict > .row > svg,
+.disk-issue {
+  color: var(--red);
+}
+.receipt details {
+  padding: 0;
+  margin-top: 8px;
+}
+.receipt summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+}
+.disk-issue,
+.disk-file {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-block: 8px 0;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.receipt :is(.disk-issue, .disk-file) span {
+  overflow-wrap: anywhere;
+  font-family: Plex, 'Microsoft YaHei UI', monospace;
+}
+.disk-file {
+  flex-wrap: wrap;
+}
+.receipt :is(b, .disk-file small) {
+  flex-shrink: 0;
 }
 .delta button {
   background: #f6f8fc;
@@ -1553,24 +1906,176 @@ summary {
   background: #ffebea;
   color: #982f3b;
 }
-.usage p {
-  margin: 10px 0;
+.usageview {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
 }
-.usage table {
-  font-size: 12px;
-  border-spacing: 0;
-  text-align: left;
-  width: 100%;
-}
-.usage td,
-.usage th {
-  padding: 10px 4px;
+.callstats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
+}
+.callstats small,
+.callstats strong {
+  display: block;
   overflow-wrap: anywhere;
 }
-.usage td small {
-  display: block;
+.callstats strong {
+  font-size: 19px;
   margin-top: 4px;
+  letter-spacing: -0.03em;
+}
+.callnotes {
+  font-size: 12px;
+  margin: 13px 0 26px;
+}
+.callnotes p {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.callcaption {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.callcaption span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--teal);
+  font-weight: 600;
+  font-size: 12px;
+}
+.call-grid {
+  display: grid;
+  grid-template-columns: minmax(108px, 25%) minmax(50px, 1fr) 65px minmax(66px, 16%);
+  gap: 12px;
+  align-items: center;
+  text-align: end;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.callhead {
+  color: var(--muted);
+  padding-block: 10px;
+}
+.call-grid > :first-child {
+  text-align: start;
+}
+.callaxis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+.callitem {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  border-block-start: 1px solid var(--line);
+}
+.callitem summary {
+  list-style: none;
+  cursor: pointer;
+  padding-block: 13px;
+}
+.callitem summary:hover,
+.callitem[open] summary {
+  color: var(--blue);
+}
+.callname {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.callname b {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.callname > svg {
+  color: var(--muted);
+}
+.callitem[open] .callname > svg {
+  transform: rotate(90deg);
+}
+.callbar {
+  height: 8px;
+  background: var(--wash);
+  border-radius: 3px;
+  position: relative;
+  overflow: hidden;
+}
+.callbar i {
+  background: var(--blue);
+  border-radius: 3px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+}
+.callitem.waiting .callbar i {
+  opacity: 0.55;
+}
+.callitem.unconfirmed .callbar i {
+  background: var(--red);
+}
+.callitem.unconfirmed .callname {
+  color: var(--red);
+}
+.callinfo {
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  background: var(--wash);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.callinfo strong {
+  color: var(--ink);
+}
+.usagehint {
+  display: block;
+  margin-top: 14px;
+}
+@container (max-width:415px) {
+  .callstats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .call-grid {
+    grid-template-columns: minmax(92px, 1fr) 64px 68px;
+    gap: 6px;
+  }
+  .callbar {
+    grid-row: 2;
+    grid-column: 1/-1;
+    height: 5px;
+  }
+  .callaxis {
+    display: none;
+  }
+  .callname {
+    gap: 4px;
+  }
+  .callitem summary {
+    padding-block: 10px;
+  }
+}
+@container (max-width:265px) {
+  .call-grid {
+    grid-template-columns: minmax(0, 1fr) 47px 58px;
+    gap: 4px;
+  }
+  .callname .avatar {
+    display: none;
+  }
+  .callstats strong {
+    font-size: 16px;
+  }
 }
 .delivery h3 {
   margin-top: 14px;
@@ -1733,9 +2238,7 @@ summary {
     z-index: 1;
     flex-wrap: wrap;
   }
-  .usage {
-    overflow: auto;
-  }
+
   .runtitle {
     padding-top: 22px;
   }
@@ -1930,6 +2433,7 @@ summary {
   }
   .runtitle > .row button {
     font-size: 12px;
+    gap: 4px;
     padding-inline: 7px;
   }
   .delta > button,
@@ -2019,7 +2523,9 @@ summary {
   margin-inline-end: -5px;
 }
 .sidebar-bottom {
-  padding-block: 9px;
+  white-space: nowrap;
+  padding: 9px 6px;
+  gap: 5px;
 }
 
 /* The floating window has its own palette and never changes during a task. */
@@ -2374,6 +2880,18 @@ summary {
 .monitor-idle p {
   color: #b4c4de;
   margin: 0 0 24px;
+}
+@container workspace (max-width:370px) {
+  .runtitle .runtime,
+  .runtitle > .row button svg {
+    display: none;
+  }
+  .runtitle > .row {
+    justify-content: space-between;
+  }
+  .runtitle .controls button svg {
+    display: inline;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {

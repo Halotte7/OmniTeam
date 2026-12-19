@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   live,
   eligibleRoles,
+  assignmentsMatch,
   isWorker,
   modelName,
   services,
@@ -9,6 +10,7 @@ import {
   type Run,
   type Project,
   type RequestSpec,
+  type SharedPreview,
   type Role,
   type Job,
   type Message,
@@ -48,10 +50,29 @@ export type Setup = {
   invoke: Invoke
   save: (r: Run) => void
   git?: boolean
+  expectedContext?: string
+}
+
+// Derive the local preview and the actual provider context from exactly the same
+// representation. Recheck in the constructor, then run only from its memory copy.
+function sharedInput(project: Project, spec: RequestSpec) {
+  checkText(spec.goal)
+  if (spec.reference) checkText(spec.reference.text)
+  const memory = spec.useMemory ? checkText(project.memory) : ''
+  const source = snapshot(project.root, spec.selected)
+  const ctx = context({ spec }, memory, source)
+  const digest = createHash('sha256')
+    .update(JSON.stringify([project.id, ctx]))
+    .digest('hex')
+  return { ctx, source, memory, digest }
+}
+export function previewShared(project: Project, spec: RequestSpec): SharedPreview {
+  const { source, memory, digest } = sharedInput(project, spec)
+  return { files: Array.from(source, ([path, content]) => ({ path, content })), memory, digest }
 }
 export function approve(run: Run, project: Project, accept: boolean) {
   if (run.stage !== 'approval' || project.id !== run.projectId) throw Error('审批已过期')
-  if (accept) applyChanges(project.root, run.changes)
+  if (accept) run.delivery = { at: applyChanges(project.root, run.changes), source: 'approval' }
   run.stage = accept ? 'done' : 'rejected'
   run.ended = Date.now()
   run.events.push({
@@ -83,11 +104,14 @@ export class Engine {
     if (spec.localOnly && profiles.some((p) => p.enabled && services[p.provider][1] !== 'local'))
       throw Error('仅限本地的任务不能使用外部服务或订阅工具')
     if (spec.folder) checkPath(spec.folder, true)
-    checkText(spec.goal)
-    if (spec.reference) checkText(spec.reference.text)
-    if (spec.useMemory) checkText(project.memory)
-    this.source = snapshot(project.root, spec.selected)
+    const input = sharedInput(project, spec)
+    if (opt.expectedContext !== undefined && input.digest !== opt.expectedContext)
+      throw Error('共享内容已变化，尚未发出请求。请重新预览后再确认。')
+    this.source = input.source
+    this.ctx = input.ctx
     this.roles = eligibleRoles(roles, profiles, spec)
+    if (!assignmentsMatch(this.roles, spec))
+      throw Error('本轮指定的模型不可用或与角色锁定冲突，请重新核对分工')
     this.team = this.roles.filter(isWorker)
     if (
       spec.workers &&
@@ -113,9 +137,9 @@ export class Engine {
       calls: 0,
       reserved: 0,
       models: profiles.filter((p) => p.enabled).map(modelName),
+      authorizedModels: profiles.filter((p) => p.enabled).map((p) => p.id),
       roles: this.roles,
     }
-    this.ctx = context(this.run, project.memory, this.source)
   }
   private role(id: string) {
     const r = this.roles.find((r) => r.id === id)
@@ -513,7 +537,7 @@ export class Engine {
       await this.gate()
       if (run.changes.length) {
         if (run.spec.mode === 'auto' && safeAuto(run.changes)) {
-          applyChanges(project.root, run.changes)
+          run.delivery = { at: applyChanges(project.root, run.changes), source: 'auto' }
           this.event('status', 'system', 'user', '已自动投递低风险的新文本')
         } else {
           this.stage('approval')

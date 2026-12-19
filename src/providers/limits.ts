@@ -1,3 +1,4 @@
+import { version } from '../../package.json'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -134,7 +135,7 @@ export async function readCodexLimits(exe: string, env: NodeJS.ProcessEnv, cance
         method: 'initialize',
         id: 1,
         params: {
-          clientInfo: { name: 'omniteam', title: 'OmniTeam', version: '0.2.0' },
+          clientInfo: { name: 'omniteam', title: 'OmniTeam', version },
           capabilities: { experimentalApi: false },
         },
       })

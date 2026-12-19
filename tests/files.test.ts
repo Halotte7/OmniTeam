@@ -14,6 +14,7 @@ import {
 } from 'node:fs'
 import {
   checkPath,
+  checkDisk,
   checkText,
   applyChanges,
   inventory,
@@ -28,6 +29,48 @@ function temp(t: any) {
   return dir
 }
 const c = { path: 'docs/说明.md', before: null, content: 'hello', author: 'a' }
+test('preflight and post-delivery checks are read-only and distinguish edits, absence and occupied paths', (t) => {
+  const root = temp(t)
+  const old = { ...c, path: 'draft.txt', before: 'old', content: 'new\n' }
+  const changes = [c, old]
+  const states = (stage: 'approval' | 'done') =>
+    checkDisk(root, changes, stage).files.map((f) => f.state)
+  assert.deepEqual(states('approval'), ['ready', 'missing'])
+  assert.ok(!existsSync(join(root, 'docs')))
+  writeFileSync(join(root, old.path), 'old')
+  assert.deepEqual(states('approval'), ['ready', 'ready'])
+  const at = applyChanges(root, changes)
+  assert.ok(at <= Date.now())
+  assert.deepEqual(states('done'), ['verified', 'verified'])
+  assert.deepEqual(states('approval'), ['occupied', 'changed'])
+  rmSync(join(root, c.path))
+  writeFileSync(join(root, old.path), 'new\r\n')
+  assert.deepEqual(states('done'), ['missing', 'changed'])
+  assert.equal(readFileSync(join(root, old.path), 'utf8'), 'new\r\n')
+})
+test('disk checks cannot expose file bodies or follow links', (t) => {
+  const root = temp(t),
+    outside = temp(t)
+  writeFileSync(join(root, 'private.md'), 'password=longcredentialexample')
+  symlinkSync(outside, join(root, 'link'), 'junction')
+  const checks = [
+    { ...c, path: 'private.md' },
+    { ...c, path: 'link/x.txt' },
+    { ...c, path: '../outside.txt' },
+  ]
+  const pre = checkDisk(root, checks, 'approval')
+  assert.deepEqual(
+    pre.files.map((x) => x.state),
+    ['occupied', 'blocked', 'blocked'],
+  )
+  const check = checkDisk(root, checks, 'done')
+  assert.deepEqual(
+    check.files.map((x) => x.state),
+    ['blocked', 'blocked', 'blocked'],
+  )
+  assert.ok(!JSON.stringify(check).includes('longcredentialexample'))
+  assert.ok(!JSON.stringify(check).includes(outside))
+})
 test('Windows path and sensitive text boundaries', () => {
   for (const path of [
     '../x.md',

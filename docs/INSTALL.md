@@ -7,16 +7,22 @@
 推荐使用更新后的 Windows 11 x64，已验证环境为 Windows 11。安装程序允许 Windows 10 及以上版本。应用依赖当前用户可用的 [.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework) 和 [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如希望保存 Git 历史，请安装 [Git for Windows](https://git-scm.com/download/win)。没有 Git 时，每份稿件保存在独立目录。
 
 1. 从 [GitHub Releases](https://github.com/Halotte7/OmniTeam/releases) 获取一个 Windows 构建和 `SHA256SUMS.txt`。预览版未签名。使用 PowerShell 核对文件，结果应与同版本清单一致。若不一致请不要运行。
-2. 运行 `OmniTeam-0.2.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.2.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
+2. 运行 `OmniTeam-0.3.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.3.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
 3. 选中桌面快捷方式选项，也可以从开始菜单打开。双击 `OmniTeam.exe` 即可，应用已带 Node.js 运行时。请保留同目录的 `runtime`、`ui`、`worker.cjs` 等文件。
 4. 首次进入时打开「模型连接」。只配置你愿意分享内容的服务。不需要账户的本地方案见下文。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.2.0-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.2.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.3.0-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.3.0-Windows-x64.zip
 ```
 
 The installer and ZIP share the same per-user data. The portable ZIP refers to the program files. It still saves data under Local AppData. The installer supports `/STANDALONE=1` to skip the uninstall registry entry and shortcuts, while retaining an uninstaller inside the chosen folder. This mode has been tested in an isolated directory. The standard per-user installer was also tested with its Start menu and optional desktop shortcuts. Both launch the native EXE directly.
+
+### 从 0.2.0 升级
+
+先完成或停止正在运行的任务，备份重要项目，关闭主窗口，再运行新版安装包，沿用原安装位置。应用数据独立保存在 `%LOCALAPPDATA%\OmniTeam\data`。已验证旧版待审批任务能保留，升级不会代你同意写入。旧版记录没有写后核对时间，打开「交付结果 → 核对现状」可检查当前内容。
+
+Open the new installer with the old workspace closed. Keep the same install directory. A second launch restores the existing window. If you close it during a task, the Windows host asks whether to stop and quit. Choose **否** to minimize and keep working, or **取消** to stay in the workspace.
 
 ## 选择连接 · Providers
 
@@ -87,11 +93,13 @@ The fixed endpoints are listed in [the provider registry](../src/shared.ts). Som
 
 ## 第一个任务 · First task
 
-在项目菜单新建空目录，点「并行创作」。示例请求分别生成图书馆欢迎语和开放时间，便于独立核对两份稿件。若要用不同模型审核，先在「团队角色 → Reviewer」指定一条有审核能力的连接，并确保确认页已选中它。工作角色、负责人和审核员均须存在匹配模型。
+在项目菜单新建空目录，点「并行创作」。示例请求分别生成图书馆欢迎语和开放时间，便于独立核对两份稿件。若只想为当前任务指定审核模型，在「本轮团队 → 本轮模型分工」选择 Reviewer 的模型。若希望长期锁定，请使用「团队角色 → Reviewer」。工作角色、负责人和审核员均须存在匹配模型。
 
 「共享文件」只接受已选的 UTF-8 文本。最多 30 个文件，总计 26,000 个字符，单个文件不超过 80,000 字节。文件选择器最多列出 500 份文件。写入范围可限定到 `docs` 一类相对目录。审批时如原文件已变化，请先保存自己的改动，再用新快照重新发起。
 
-Open the floating monitor with **悬浮挂件**. Drag its title area, resize with plus/minus, collapse it or pause dispatch. Stop remains available when collapsed. The approval buttons are only in the workspace. Keep the main window minimized while working in another application. Closing the native workspace stops active work. Interrupted runs are not replayed.
+点击「启动团队」查看授权页，展开「预览共享内容」可查看本轮将使用的文件与项目记忆。任务目标和上轮引用单独列出。应用在派发前再次读取文件，如果内容变化会阻止启动，请核对后点「重新预览」。按「确认并运行」才会产生任务调用。启动后团队使用同一份项目资料副本。
+
+Open the floating monitor with **悬浮挂件**. Drag its title area, resize with plus/minus, collapse it or pause dispatch. Stop remains available when collapsed. The approval buttons are only in the workspace. Keep the main window minimized while working in another application. Choosing to exit stops active work. Interrupted runs are not replayed.
 
 ## 团队、搜索与继续工作
 
@@ -99,6 +107,21 @@ Open the floating monitor with **悬浮挂件**. Drag its title area, resize wit
 - `Ctrl + N` 新建任务，`Ctrl + Enter` 打开授权确认，`Ctrl + K` 搜索当前项目的目标或交付结果。按状态筛选，最多显示最近的 100 条匹配项。导航栏底部可切换浅色和深色外观。
 - 从已完成任务点「继续协作」，可预览或移除上次交付的前 5,000 个字符。初始设置为只读、零 API 预算、不共享项目记忆或文件。保留「仅限本地」的选择。新的运行会保存引用文字，即使之后删除来源任务，该引用也会保留。
 - 「复用任务」保留原目标和文件选择供重新检查，重置为半自主、零 API 预算并移除旧引用。
+
+复用和继续协作默认只勾选上一轮的候选连接，旧记录按已返回的回执恢复。新添加的模型要在确认页显式勾选。如果连接现在不可用，重新选择后再运行。
+
+### 混合团队示例
+
+1. 在「模型连接」添加已安装的 Ollama 模型，同时保留能检测到 ChatGPT 的 Codex 连接。让这两条连接具备对应角色需要的能力。
+2. 新建任务，点击「本轮团队 → 指定范围」，只保留 Developer。在「本轮模型分工」将 Team Leader 和 Developer 指派给 Ollama，将 Reviewer 指派给 Codex。指定模型不可用时，相应角色不会交由其他连接处理。
+3. 给出一个文本目标，在授权页核对三名成员和两条连接。此组合会把相关项目内容和本地草稿交给外部审核，只有允许外发的项目才适用。需要完全本地处理时请移除外部指派，勾选「仅限本地」。
+4. 在「用量」展开任一行查看渠道、时间、路由和回执。并行时长只计算有起止记录的重叠区间。订阅用量与 API 费用分开显示。
+
+### 核对与导出
+
+- 等待审批时，检查「文件变更」中每一项。出现同名冲突或原文件已变化时，先保存外部编辑，再用当前文件重新发起。审批不会强制覆盖这些变化。
+- 写入后，应用会回读文件并核对。点「核对现状」可以重新比对，操作本身不写入任何项目文件。
+- 任务停止运行后点击「导出报告」。默认只含协作统计和调用明细。可选任务目标、审核答复、成员交接、文件名和模型名称。请检查预览再分享。保存的 UTF-8 文本位于 `%LOCALAPPDATA%\OmniTeam\data\reports`，删除任务不会移除报告。报告中写入时的结论不能代替重新核对。
 
 ## Troubleshooting
 

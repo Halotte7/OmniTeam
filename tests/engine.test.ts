@@ -4,9 +4,9 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdtempSync, rmSync, realpathSync, readdirSync, readFileSync } from 'node:fs'
-import { defaultProfile, defaults, type RequestSpec } from '../src/shared'
-import { approve, Engine, type Setup } from '../src/core/engine'
+import { mkdtempSync, rmSync, realpathSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { defaultProfile, defaults, previousModels, requestSchema, type RequestSpec } from '../src/shared'
+import { approve, Engine, previewShared, type Setup } from '../src/core/engine'
 import { validatePlan } from '../src/core/protocol'
 import { totals, ConnectionBlocked } from '../src/core/router'
 const plan = {
@@ -57,6 +57,53 @@ function setup(t: TestContext, responses: unknown[], options: Partial<RequestSpe
     },
   }
 }
+test('the dispatch context must match the preview even if only one input changes', (t) => {
+  const opt = setup(t, [], { selected: ['chosen.md'] })
+  const file = join(opt.project.root, 'chosen.md')
+  writeFileSync(file, 'first')
+  writeFileSync(join(opt.project.root, 'unselected.md'), 'never included')
+  const preview = previewShared(opt.project, opt.spec)
+  assert.deepEqual(preview.files, [{ path: 'chosen.md', content: 'first' }])
+  assert.equal(preview.memory, 'fact')
+  opt.expectedContext = preview.digest
+  assert.doesNotThrow(() => new Engine(opt))
+  for (const change of [
+    { goal: 'different' },
+    { selected: [] },
+    { useMemory: false },
+    { reference: { runId: 'x', text: 'unconfirmed' } },
+  ])
+    assert.throws(() => new Engine({ ...opt, spec: { ...opt.spec, ...change } }), /共享内容已变化/)
+  assert.throws(() => new Engine({ ...opt, project: { ...opt.project, id: 'other' } }), /共享内容已变化/)
+  assert.throws(
+    () => new Engine({ ...opt, project: { ...opt.project, memory: 'updated' } }),
+    /共享内容已变化/,
+  )
+  writeFileSync(file, 'second')
+  assert.throws(() => new Engine(opt), /共享内容已变化/)
+  assert.deepEqual(readdirSync(opt.base), [])
+  assert.equal(previewShared(opt.project, { ...opt.spec, useMemory: false }).memory, '')
+})
+test('files changed after launch cannot change context in later calls', async (t) => {
+  const inspect = (response: unknown) => (prompt: string) => {
+    assert.match(prompt, /"content":"confirmed"/)
+    assert.doesNotMatch(prompt, /changed-after-confirmation/)
+    return response
+  }
+  const opt = setup(
+    t,
+    [inspect({ ...plan, jobs: [plan.jobs[0]] }), inspect(output()), inspect(review)],
+    { selected: ['chosen.md'] },
+  )
+  const file = join(opt.project.root, 'chosen.md')
+  writeFileSync(file, 'confirmed')
+  const engine = new Engine({ ...opt, expectedContext: previewShared(opt.project, opt.spec).digest })
+  writeFileSync(file, 'changed-after-confirmation')
+  const task = await engine.start()
+  assert.equal(task.stage, 'approval', task.error)
+  assert.equal(task.calls, 3)
+  assert.equal(readFileSync(file, 'utf8'), 'changed-after-confirmation')
+})
 test('a blocked CLI is not retried or used by later team members', async (t) => {
   const denied = () => {
     throw new ConnectionBlocked('permission required')
@@ -162,6 +209,8 @@ test('two workers overlap, conflict is negotiated, no writes until approved', as
   assert.equal(r.calls, 6)
   assert.deepEqual(readdirSync(opt.project.root), [])
   approve(r, opt.project, true)
+  assert.equal(r.delivery?.source, 'approval')
+  assert.ok(r.delivery?.at && r.delivery.at <= r.ended!)
   assert.equal(readFileSync(join(opt.project.root, 'hello.md'), 'utf8'), 'merged')
   assert.throws(() => approve(r, opt.project, true))
 })
@@ -195,14 +244,62 @@ test('peer question and dependent job include actual replies, then cross-review 
   const r = await new Engine(opt).start()
   assert.equal(r.stage, 'done', r.error)
   assert.equal(r.revision, 1)
+  assert.equal(r.delivery?.source, 'auto')
   assert.equal(readFileSync(join(opt.project.root, 'hello.md'), 'utf8'), 'blue')
 })
 const one = { ...plan, jobs: plan.jobs.slice(0, 1) }
+test('temporary role assignments enforce a local author and subscription reviewer for one run', async (t) => {
+  const local = randomUUID(),
+    sub = randomUUID()
+  const assignments = [
+    { role: 'leader', model: local },
+    { role: 'developer', model: local },
+    { role: 'reviewer', model: sub },
+  ]
+  const opt = setup(t, [one, output(), review], { assignments, workers: ['developer'] })
+  opt.profiles = [defaultProfile(sub), { ...defaultProfile(local, 'ollama'), model: 'local' }]
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'approval')
+  assert.deepEqual(
+    r.events.flatMap((e) => (e.charge ? [e.charge.billing] : [])),
+    ['local', 'local', 'subscription'],
+  )
+  assert.equal(opt.roles.find((r) => r.id === 'reviewer')?.pin, null)
+  assert.deepEqual(previousModels(r), [sub, local])
+  assert.deepEqual(previousModels({ ...r, authorizedModels: undefined }), [local, sub])
+  assert.deepEqual(previousModels({ ...r, authorizedModels: undefined, events: [] }), [])
+  assert.ok(requestSchema.safeParse(opt.spec).success)
+  assert.ok(
+    !requestSchema.safeParse({ ...opt.spec, assignments: [...assignments, assignments[0]] }).success,
+  )
+  const locked = opt.roles.map((r) => (r.id === 'reviewer' ? { ...r, pin: local } : r))
+  assert.throws(() => new Engine({ ...opt, roles: locked }), /指定的模型/)
+  assert.throws(() => new Engine({ ...opt, profiles: [opt.profiles[1]] }), /指定的模型/)
+  assert.throws(() => new Engine({ ...opt, spec: { ...opt.spec, workers: ['designer'] } }), /指定的模型/)
+  assert.throws(() => new Engine({ ...opt, spec: { ...opt.spec, localOnly: true } }), /仅限本地/)
+})
+test('a failed assigned model cannot fall through to another approved provider for the role', async (t) => {
+  const opt = setup(
+    t,
+    [
+      () => {
+        throw new ConnectionBlocked('unavailable')
+      },
+    ],
+    { assignments: [{ role: 'leader', model: 'a' }] },
+  )
+  opt.profiles.push(defaultProfile('b', 'ollama'))
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'failed')
+  assert.equal(r.calls, 1)
+  assert.equal(r.events.find((e) => e.charge)?.charge?.modelId, 'a')
+})
 test('auto mode still needs approval for code, rejection never writes', async (t) => {
   const opt = setup(t, [one, output('x', 'x.ts'), review], { mode: 'auto' })
   const r = await new Engine(opt).start()
   assert.equal(r.stage, 'approval')
   approve(r, opt.project, false)
+  assert.equal(r.delivery, undefined)
   assert.equal(r.stage, 'rejected')
   assert.deepEqual(readdirSync(opt.project.root), [])
 })

@@ -1,3 +1,4 @@
+import { version } from '../../package.json'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
@@ -19,7 +20,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { referenceFrom, stageNames, type Snapshot, type RequestSpec } from '../shared'
+import { previousModels, referenceFrom, stageNames, type Snapshot, type RequestSpec } from '../shared'
 import { TaskSearch } from './search'
 import { act, Modal, currentProject, emptySpec } from './common'
 import { Connections, Memory, Team } from './settings'
@@ -38,6 +39,7 @@ function Desktop({ s }: { s: Snapshot }) {
   const [page, go] = useState('work'),
     [modal, open] = useState(''),
     [name, rename] = useState('')
+  const [prior, setPrior] = useState<string[]>()
   const [seed, setSeed] = useState<RequestSpec>(),
     [epoch, bump] = useState(0)
   const project = currentProject(s)
@@ -50,6 +52,7 @@ function Desktop({ s }: { s: Snapshot }) {
   }
   const navigate = async (run = '', prefill?: RequestSpec) => {
     await act('run', run)
+    setPrior(prefill && s.run ? previousModels(s.run) : undefined)
     setSeed(prefill)
     bump((n) => n + 1)
     show('work')
@@ -62,6 +65,7 @@ function Desktop({ s }: { s: Snapshot }) {
   const select = async (op: string, data?: string) => {
     await act(op, data)
     show('work')
+    setPrior(undefined)
     setSeed(undefined)
     bump((n) => n + 1)
     close()
@@ -140,7 +144,7 @@ function Desktop({ s }: { s: Snapshot }) {
                 <span className="title">{h.spec.goal}</span>
                 <small>
                   <i className={'dot ' + h.stage} />
-                  {stageNames[h.stage]}　
+                  <span>{stageNames[h.stage]}</span>
                   {new Date(h.created).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
                 </small>
               </button>
@@ -151,7 +155,7 @@ function Desktop({ s }: { s: Snapshot }) {
         </div>
         <div className="sidebar-bottom">
           <ShieldCheck size={16} />
-          本地存储 <span>v0.2.0</span>
+          本地存储 <span>v{version}</span>
           <button
             className="bare icon"
             aria-label={dark ? '浅色模式' : '深色模式'}
@@ -225,7 +229,7 @@ function Desktop({ s }: { s: Snapshot }) {
               }
             />
           ) : (
-            <Compose s={s} key={epoch} seed={seed} config={() => go('connect')} />
+            <Compose s={s} key={epoch} seed={seed} prior={prior} config={() => go('connect')} />
           )}
         </div>
         {page === 'team' && <Team s={s} />}

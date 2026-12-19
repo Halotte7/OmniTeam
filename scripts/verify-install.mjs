@@ -6,6 +6,7 @@ import { copyFileSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { seedUpgrade, inspectUpgrade } from './upgrade-data.mjs'
 
 if (process.platform !== 'win32') throw Error('Verify on Windows')
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -16,9 +17,14 @@ const options = { windowsHide: true, timeout: 90000, encoding: 'utf8' }
 function installed() {
   const result = spawnSync(join(system32, 'reg.exe'), ['query', registry], options)
   if (result.error) throw result.error
-  return result.status === 0
+  return result.status === 0 ? result.stdout : null
 }
 const initialState = installed()
+const upgrade = process.argv.includes('--upgrade-0.2.0')
+const previous = 'OmniTeam-0.2.0-Setup-x64.exe'
+const previousHash = '427a515018cb348ccdaba995bb0f557c403ebf6ba54e5a6a62dba4b998bdb4e3'
+const previousPath = join(release, 'v0.2.0', previous)
+if (upgrade) assert.equal(hash(previousPath), previousHash, 'Unexpected historical installation package')
 const zip = 'OmniTeam-' + version + '-Windows-x64.zip'
 const installer = 'OmniTeam-' + version + '-Setup-x64.exe'
 const sums = readFileSync(join(release, 'SHA256SUMS.txt'), 'utf8').split(/\r?\n/)
@@ -33,13 +39,13 @@ const inPrograms = process.argv.includes('--user-location')
 const cache = realpathSync.native(inPrograms ? tmpdir() : '.cache')
 const run = (file, args) => execFileSync(file, args, options)
 function verify(dir) {
-  for (const component of [
-    'OmniTeam.exe',
-    'worker.cjs',
-    'OmniTeam-Node.cmd',
-    'ui/app.js',
-    'runtime/node.exe',
-  ]) {
+  const base = join(release, 'win-x64')
+  const components = readdirSync(base, { recursive: true, withFileTypes: true }).filter((c) =>
+    c.isFile(),
+  )
+  assert.ok(components.length > 0)
+  for (const file of components) {
+    const component = join(file.parentPath, file.name).slice(base.length + 1)
     assert.equal(
       hash(join(dir, component)),
       hash(join(release, 'win-x64', component)),
@@ -69,18 +75,38 @@ copyFileSync(join(release, installer), staged)
 assert.equal(hash(staged), hash(join(release, installer)))
 const target = mkdtempSync(join(parent, 'OmniTeam-install-test-'))
 const silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']
+const installArgs = [...silent, '/NOCLOSEAPPLICATIONS', '/NOICONS', '/STANDALONE=1', '/DIR=' + target]
+const oldInstaller = join(source, previous)
+let home, seed
 try {
-  run(staged, [
-    ...silent,
-    '/NOICONS',
-    '/STANDALONE=1',
-    '/DIR=' + target,
-    '/LOG=' + resolve('.cache', 'install.log'),
-  ])
+  if (upgrade) {
+    copyFileSync(previousPath, oldInstaller)
+    assert.equal(hash(oldInstaller), previousHash)
+    run(oldInstaller, [...installArgs, '/LOG=' + resolve('.cache', 'previous-install.log')])
+    run(join(target, 'OmniTeam.exe'), ['--health-check'])
+    home = mkdtempSync(join(cache, 'OmniTeam-upgrade-data-'))
+    seed = await seedUpgrade(target, home)
+    console.log('OK 0.2.0 clean install, three calls and a pending proposal with no files written')
+  }
+  run(staged, [...installArgs, '/LOG=' + resolve('.cache', 'install.log')])
   verify(target)
+  if (seed) {
+    await inspectUpgrade(target, home, seed)
+    console.log(
+      'OK upgrade preserved theme, memory, models and proposal, no replay, explicit approval verified on disk',
+    )
+  }
   console.log('OK standalone install, file comparison, installed app and monitor')
 } finally {
+  if (
+    home &&
+    dirname(home) === cache &&
+    realpathSync.native(home) === home &&
+    home.startsWith(join(cache, 'OmniTeam-upgrade-data-'))
+  )
+    rmSync(home, { recursive: true, force: true, maxRetries: 5 })
   if (dirname(source) === cache && realpathSync.native(source) === source) {
+    if (upgrade && existsSync(oldInstaller)) unlinkSync(oldInstaller)
     unlinkSync(staged)
     rmdirSync(source)
   }
@@ -92,9 +118,16 @@ try {
   ) {
     run(uninstaller, silent)
     const exe = join(target, 'OmniTeam.exe')
-    for (let i = 0; i < 50 && existsSync(exe); i++) await delay(100)
+    for (let i = 0; i < 70 && existsSync(target) && readdirSync(target).length; i++) await delay(100)
+    if (
+      existsSync(target) &&
+      dirname(target) === parent &&
+      realpathSync.native(target) === target &&
+      !readdirSync(target).length
+    )
+      rmdirSync(target)
     assert.ok(
-      !existsSync(exe) && installed() === initialState,
+      !existsSync(exe) && !existsSync(target) && installed() === initialState,
       'Incomplete uninstall or unexpected registration change',
     )
     console.log('OK uninstalled test application')

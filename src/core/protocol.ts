@@ -62,7 +62,7 @@ export function decode<T>(text: string, parse: (x: unknown) => T): T {
     throw e
   }
 }
-export function context(run: Run, memory: string, source: Map<string, string>) {
+export function context(run: Pick<Run, 'spec'>, memory: string, source: Map<string, string>) {
   return JSON.stringify({
     goal: run.spec.goal,
     projectMemory: run.spec.useMemory ? memory : '',

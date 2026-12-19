@@ -86,6 +86,11 @@ const notices = [
   '@fontsource/ibm-plex-mono',
 ].map((name) => name + '\n\n' + readFileSync(join('node_modules', name, 'LICENSE'), 'utf8'))
 writeFileSync(join(out, 'THIRD-PARTY-NOTICES.txt'), notices.join('\n\n=========================\n\n'))
+if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) throw Error('Expected a numeric desktop version')
+writeFileSync(
+  'dist/Version.cs',
+  '[assembly: System.Reflection.AssemblyVersion("' + pkg.version + '.0")]\n',
+)
 const csc = join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe')
 execFileSync(
   csc,
@@ -108,6 +113,7 @@ execFileSync(
       'Microsoft.Web.WebView2.WinForms',
     ].map((x) => '/r:' + x + '.dll'),
     resolve('src/windows/Desktop.cs'),
+    resolve('dist/Version.cs'),
   ],
   { stdio: 'inherit', cwd: out, windowsHide: true },
 )
@@ -118,7 +124,7 @@ if (!debug) {
     windowsHide: true,
     timeout: 48000,
   })
-  console.log('OK · main view and floating monitor')
+  console.log('OK · main view, floating monitor and second launch restore')
 }
 if (!debug && !process.argv.includes('--dir')) {
   const compiler = resolve('node_modules/innosetup/bin/ISCC.exe')

@@ -1,7 +1,15 @@
 import { createInterface } from 'node:readline'
 import { isAbsolute, join } from 'node:path'
 import { spawn } from 'node:child_process'
-import { initService, dispatch, snapshot, closeDatabase, shutdown, widgetClosed } from './service'
+import {
+  initService,
+  dispatch,
+  snapshot,
+  closeDatabase,
+  shutdown,
+  widgetClosed,
+  active,
+} from './service'
 const view =
   process.argv[2] === '--desktop'
     ? spawn(join(__dirname, 'OmniTeam.exe'), ['--view'], { stdio: 'pipe', windowsHide: true })
@@ -43,7 +51,7 @@ function start(dir: string, proxy: string) {
   initService({
     home: dir,
     proxy: /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(proxy) ? proxy : undefined,
-    notify: () => write({ cmd: 'refresh' }),
+    notify: () => write({ cmd: 'refresh', active: active() }),
     display(type, small, scale) {
       if (type === 'widget') show = !show
       write({ cmd: 'window', type, small, scale, show })

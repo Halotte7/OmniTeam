@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { validLimits, type CodexLimits, type Run, type Snapshot } from '../shared'
+import { callLog } from '../core/router'
+import { live, validLimits, type CodexLimits, type Run, type Snapshot } from '../shared'
 
 const time = (at: number) =>
   new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
@@ -59,6 +60,8 @@ export function RunQuota({ s, r, compact = false }: { s: Snapshot; r: Run; compa
   ]
   const data = useSnapshot(ids.length === 1 ? s.codexLimits?.[ids[0]] : undefined)
   if (r.spec.localOnly) return <>仅限本地</>
+  if (callLog(r).some((entry) => entry.billing === 'subscription' && !entry.charge))
+    return <>{live(r.stage) ? '等待订阅回执' : '缺少订阅回执'}</>
   if (!data)
     return <>{ids.length > 1 ? '多条订阅 · 分别查询' : ids.length ? '订阅额度未知' : '未调用订阅'}</>
   const info = data.windows.map((w) => duration(w.windowDurationMins) + '已用 ' + w.usedPercent + '%')
