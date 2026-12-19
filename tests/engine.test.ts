@@ -1,0 +1,318 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { mkdtempSync, rmSync, realpathSync, readdirSync, readFileSync } from 'node:fs'
+import { defaultProfile, defaults, type RequestSpec } from '../src/shared'
+import { approve, Engine, type Setup } from '../src/core/engine'
+import { validatePlan } from '../src/core/protocol'
+import { totals } from '../src/core/router'
+const plan = {
+  strategy: 'split',
+  jobs: [
+    { id: 'a', role: 'developer', task: 'alpha', deps: [], level: 1 },
+    { id: 'b', role: 'analyst', task: 'beta', deps: [], level: 1 },
+  ],
+}
+const output = (content = 'ok', path = 'hello.md') => ({
+  message: 'My report: ' + content,
+  files: [{ path, content }],
+})
+const review = { approved: true, feedback: 'audited', delivery: 'ready', memory: 'm' }
+function setup(t: TestContext, responses: unknown[], options: Partial<RequestSpec> = {}): Setup {
+  const dir = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'omni-engine-')))
+  const root = dir(),
+    base = dir()
+  t.after(() => {
+    for (const d of [root, base]) rmSync(d, { recursive: true, force: true, maxRetries: 3 })
+  })
+  return {
+    project: { id: 'p', root, name: 'test', memory: 'fact' },
+    roles: defaults,
+    base,
+    git: false,
+    stats: {},
+    save: () => {},
+    spec: {
+      goal: 'test',
+      selected: [],
+      folder: '',
+      allowFiles: true,
+      mode: 'guided',
+      useMemory: true,
+      calls: 14,
+      budget: 0,
+      parallel: 2,
+      ...options,
+    },
+    profiles: [defaultProfile('a')],
+    invoke: async (p, text, signal) => {
+      const r = responses.shift()
+      assert.ok(r, 'Unexpected model call')
+      if (typeof r === 'function')
+        return { text: JSON.stringify(await r(text, signal, p.id)), input: 30, output: 20 }
+      return { text: JSON.stringify(r), input: 30, output: 20 }
+    },
+  }
+}
+test('dependencies must be a finite DAG with active roles', () => {
+  for (const deps of [['a'], ['missing']])
+    assert.throws(() => validatePlan({ ...plan, jobs: [{ ...plan.jobs[0], deps }] }, defaults, 2))
+  assert.throws(() => validatePlan(plan, [], 3))
+  assert.throws(() => validatePlan(plan, defaults, 1))
+  assert.doesNotThrow(() => validatePlan(plan, defaults, 2))
+})
+test('two workers overlap, conflict is negotiated, no writes until approved', async (t) => {
+  let concurrent = 0,
+    peak = 0
+  const send = async (text: string) => {
+    peak = Math.max(++concurrent, peak)
+    await delay(10)
+    concurrent--
+    return output(text.includes('Developer') ? 'A' : 'B')
+  }
+  const opt = setup(t, [
+    plan,
+    send,
+    send,
+    { message: 'take both' },
+    (s: string) => {
+      assert.ok(s.includes('take both'))
+      return output('merged')
+    },
+    (s: string) => {
+      assert.ok(s.includes('merged'))
+      return review
+    },
+  ])
+  const r = await new Engine(opt).start()
+  assert.equal(peak, 2)
+  assert.equal(r.stage, 'approval')
+  assert.equal(r.calls, 6)
+  assert.deepEqual(readdirSync(opt.project.root), [])
+  approve(r, opt.project, true)
+  assert.equal(readFileSync(join(opt.project.root, 'hello.md'), 'utf8'), 'merged')
+  assert.throws(() => approve(r, opt.project, true))
+})
+test('peer question and dependent job include actual replies, then cross-review rejects and revises', async (t) => {
+  const opt = setup(
+    t,
+    [
+      { ...plan, jobs: [plan.jobs[0], { ...plan.jobs[1], deps: ['a'] }] },
+      { ...output(), ask: { to: 'designer', question: 'color?' } },
+      (s: string) => {
+        assert.match(s, /color\?/)
+        return { message: 'indigo' }
+      },
+      (s: string) => {
+        assert.match(s, /indigo/)
+        return output('indigo')
+      },
+      (s: string) => {
+        assert.match(s, /My report: indigo/)
+        return { message: 'report', files: [] }
+      },
+      { ...review, approved: false, feedback: 'fix color' },
+      (s: string) => {
+        assert.match(s, /fix color/)
+        return output('blue')
+      },
+      review,
+    ],
+    { mode: 'auto' },
+  )
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'done', r.error)
+  assert.equal(r.revision, 1)
+  assert.equal(readFileSync(join(opt.project.root, 'hello.md'), 'utf8'), 'blue')
+})
+const one = { ...plan, jobs: plan.jobs.slice(0, 1) }
+test('auto mode still needs approval for code, rejection never writes', async (t) => {
+  const opt = setup(t, [one, output('x', 'x.ts'), review], { mode: 'auto' })
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'approval')
+  approve(r, opt.project, false)
+  assert.equal(r.stage, 'rejected')
+  assert.deepEqual(readdirSync(opt.project.root), [])
+})
+test('invalid result reroutes, receipt survives parse error, stop prevents delivery', async (t) => {
+  const opt = setup(t, [
+    { bad: 1 },
+    one,
+    async (_: string, s: AbortSignal) => {
+      await delay(1000, null, { signal: s })
+      return output()
+    },
+  ])
+  opt.profiles.push(defaultProfile('b'))
+  const engine = new Engine(opt)
+  const result = engine.start()
+  await delay(50)
+  engine.stop()
+  const r = await result
+  assert.equal(r.stage, 'stopped')
+  assert.equal(r.calls, 3)
+  assert.deepEqual(
+    r.events
+      .filter((e) => e.charge)
+      .slice(0, 2)
+      .map((e) => e.charge?.modelId),
+    ['a', 'b'],
+  )
+  assert.equal(totals(r).input, 60)
+  assert.deepEqual(readdirSync(opt.project.root), [])
+})
+test('pause drains in-flight calls, prevents new calls, then resumes', async (t) => {
+  const opt = setup(t, [
+    async () => {
+      await delay(20)
+      return one
+    },
+    output(),
+    review,
+  ])
+  const engine = new Engine(opt),
+    result = engine.start()
+  await delay(5)
+  engine.pause()
+  await delay(45)
+  assert.equal(engine.run.calls, 1)
+  engine.resume()
+  assert.equal((await result).stage, 'approval')
+})
+test('read-only policy, hard call cap and API reservation all fail closed', async (t) => {
+  const opt = setup(t, [one, output(), output()], { calls: 3, allowFiles: false })
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'failed')
+  assert.equal(r.calls, 3)
+  assert.deepEqual(readdirSync(opt.project.root), [])
+  const metered = setup(
+    t,
+    [
+      plan,
+      async () => {
+        await delay(5)
+        return output()
+      },
+    ],
+    { budget: 0.005 },
+  )
+  metered.profiles = [{ ...defaultProfile('paid', 'openai'), input: 0.01, output: 1, model: 'test' }]
+  const paid = await new Engine(metered).start()
+  assert.equal(paid.stage, 'failed')
+  assert.match(paid.error!, /预算/)
+  assert.equal(paid.calls, 2)
+  assert.equal(paid.reserved, 0)
+})
+
+test('emergency stop joins every outstanding worker before publishing a final state', async (t) => {
+  let started = 0,
+    settled = 0
+  const slow = (ms: number) => async (_: string, signal: AbortSignal) => {
+    started++
+    await new Promise<void>((r) => signal.addEventListener('abort', () => r(), { once: true }))
+    await delay(ms)
+    settled++
+    return output()
+  }
+  const options = setup(t, [plan, slow(1), slow(90)])
+  const engine = new Engine(options)
+  const result = engine.start()
+  while (started < 2) await delay(1)
+  engine.pause()
+  engine.stop()
+  const run = await result
+  assert.equal(run.stage, 'stopped')
+  assert.equal(settled, 2)
+  assert.equal(run.events.filter((e) => e.kind === 'usage').length, 3)
+  assert.equal(run.events.at(-1)?.kind, 'issue')
+  assert.equal(
+    run.jobs.every((j) => j.state === 'stopped'),
+    true,
+  )
+  assert.equal(run.reserved, 0)
+})
+test('failed worker cancels a sibling before it can spend more calls', async (t) => {
+  let stopped = false
+  const options = setup(
+    t,
+    [
+      plan,
+      async () => {
+        await delay(15)
+        return { bad: 1 }
+      },
+      async (_: string, signal: AbortSignal) => {
+        try {
+          await delay(250, null, { signal })
+        } catch {
+          stopped = true
+        }
+        return output()
+      },
+    ],
+    { calls: 4 },
+  )
+  const run = await new Engine(options).start()
+  assert.equal(run.stage, 'failed')
+  assert.equal(stopped, true)
+  assert.equal(run.jobs[0].state, 'failed')
+  assert.equal(run.jobs[1].state, 'stopped')
+  assert.equal(run.reserved, 0)
+  assert.equal(readdirSync(options.project.root).length, 0)
+})
+
+test('reject planning and review boilerplate and retry with a real deliverable', async (t) => {
+  const placeholder = { ...one, strategy: 'brief plan' }
+  const opt = setup(t, [placeholder, one, output(), { ...review, feedback: 'audit findings' }, review])
+  opt.profiles.push(defaultProfile('b'))
+  const result = await new Engine(opt).start()
+  assert.equal(result.stage, 'approval')
+  assert.equal(result.events.filter((e) => e.kind === 'issue').length, 2)
+  assert.equal(
+    result.events.filter((e) => e.kind === 'message' && e.text === 'audit findings').length,
+    0,
+  )
+})
+
+test('a revision that claims a required file changed must contain the change before re-review', async (t) => {
+  const rejection = {
+    ...review,
+    approved: false,
+    feedback: 'Remove the extra period',
+    mustChange: ['hello.md'],
+  }
+  const opt = setup(t, [one, output('Hello.'), rejection, output('Hello.'), output('Hello'), review])
+  const result = await new Engine(opt).start()
+  assert.equal(result.stage, 'approval', result.error)
+  assert.equal(result.changes[0].content, 'Hello')
+  assert.equal(result.events.filter((e) => e.kind === 'usage' && e.from === 'reviewer').length, 2)
+  assert.equal(result.events.filter((e) => e.kind === 'issue' && e.text.includes('未修改')).length, 1)
+})
+test('two rejected reviews and a final rejection cannot write a file in auto mode', async (t) => {
+  const rejected = {
+    ...review,
+    approved: false,
+    feedback: 'wrong punctuation',
+    mustChange: ['hello.md'],
+  }
+  const opt = setup(t, [one, output('A.'), rejected, output('B.'), rejected, output('C.'), rejected], {
+    mode: 'auto',
+  })
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'failed')
+  assert.equal(r.revision, 2)
+  assert.deepEqual(readdirSync(opt.project.root), [])
+})
+
+test('local-only scope is enforced in the engine even if a client passes a paid or subscription profile', async (t) => {
+  const opt = setup(t, [one, output(), review], { localOnly: true, budget: 10 })
+  assert.throws(() => new Engine(opt), /仅限本地/)
+  opt.profiles = [{ ...defaultProfile('api', 'claude'), input: 1, output: 3 }]
+  assert.throws(() => new Engine(opt), /仅限本地/)
+  opt.profiles = [{ ...defaultProfile('local', 'ollama'), model: 'fixture' }]
+  const result = await new Engine(opt).start()
+  assert.equal(result.stage, 'approval')
+  assert.ok(result.events.filter((e) => e.charge).every((e) => e.charge?.billing === 'local'))
+})
