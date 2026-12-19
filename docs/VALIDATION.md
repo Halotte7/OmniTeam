@@ -1,8 +1,18 @@
-# v0.3.0 verification notes · 验证记录
+# v0.3.1 verification notes · 验证记录
 
 Preview tested on Windows 11 x64 with Node.js 24, Git for Windows, Microsoft Edge WebView2 and an installed Codex CLI. These are observations from development runs. Model outputs and timing vary. No response simulator is shipped in the application.
 
-## Native Windows release checks
+## 0.3.1 · Startup and adapter verification
+
+- Windows 11 x64, 66 automated checks passed. The standard current-user install upgraded from 0.3.0. All 19 installed files matched the build. Both shortcuts target `OmniTeam.exe` without arguments. The installed application detected the existing ChatGPT login, obtained the official quota window and completed a single fixed subscription check in an empty test profile.
+- Four fresh profiles covered signed out, missing `CODEX_HOME`, a file in place of the home directory, and no CLI found. Each was tested at 320, 800 and 1280 px. Opening and dismissing the separate sign-in confirmation left the original path alone. Rechecking after creating the missing folder switched to the normal login action. Settings visits kept the draft, and both quota and test calls were refused while unavailable.
+- Separate upgrades from the published 0.2.0 and 0.3.0 installers preserved pending approval, theme, memory, model and call count. The test for 0.3.0 obtains the shared-content preview before dispatch. Neither upgrade approved or replayed the job. Both checked the actual file after approval, portable launch and test uninstall.
+- The official Kimi Code 2.9.1 executable and the CLI 0.18.0 entry from the [ZCode 4.0.0 package](https://github.com/zai-org/ZCode/releases/tag/v4.0.0) ran in disposable profiles against a local Chat Completions fixture. Each sent one tool-free request and returned the expected text. Kimi reported no token counts. ZCode returned the fixture's 31 input, 4 output and 0 cache-read tokens. These numbers test parsing only. No commercial account was used for either test.
+- The old ZCode invocation failed before dispatch because browser state flags require headless browsing. After removing the flag, the endpoint still saw 14 additional session and task tools. With the current project settings and tool exclusions the endpoint saw none. ZCode stored the session database under the temporary run directory. This check covered the official CLI code through Node, not a separately built Windows single-executable CLI or arbitrary personal extensions.
+
+Run `node scripts/first-run.mjs` with the installed app and official Codex CLI. Pass `--without-cli` on a machine where removing the CLI from the test process PATH hides it completely. Use `--snapshots` to save views under `.cache/`. The script supplies disposable login directories and never starts interactive authentication.
+
+## 0.3.0 · Native Windows release checks
 
 On Windows 11 x64 the standard per-user installation upgraded from v0.2.0 to v0.3.0, preserved both requested shortcuts and opened the installed `OmniTeam.exe` with the bundled worker. Both shortcuts target the EXE with no arguments. All 19 shipped files matched the release build. Minimizing and launching again restored the original workspace, which showed an existing ChatGPT login. An earlier task still matched both of its delivered files. A fresh test profile isolates application data while keeping the existing official Codex login. No API keys were configured.
 
@@ -52,7 +62,7 @@ npm run verify:install -- --user-location
 node scripts/layout.mjs
 ```
 
-For the optional upgrade test, download the [published 0.2.0 installer](https://github.com/Halotte7/OmniTeam/releases/download/v0.2.0/OmniTeam-0.2.0-Setup-x64.exe) into `release/v0.2.0/`. Run `npm run verify:install -- --user-location --upgrade-0.2.0`. The test checks the original SHA-256 before using it. It uses disposable installers, application data and a loopback fixture. It leaves the actual application profile alone.
+For the optional upgrade test, download the [0.3.0 installer](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Setup-x64.exe) into `release/v0.3.0/` and run `npm run verify:install -- --user-location --upgrade-0.3.0`. To test [0.2.0](https://github.com/Halotte7/OmniTeam/releases/download/v0.2.0/OmniTeam-0.2.0-Setup-x64.exe), use `release/v0.2.0/` and `--upgrade-0.2.0`. Each test checks the original SHA-256 before using it. It uses disposable installers, application data and a loopback fixture. It leaves the actual application profile alone.
 
 The automated suite exercises route scoring and cooldown, hard limits, concurrent reservations, local-only restrictions, HTTP request/response contracts, child cancellation, DAG validation, simultaneous drafts, conflicting files, reviewer rejection, failed revisions, approval, path safety, real Git worktrees and crash recovery. The smoke fixture binds a free loopback port for the test only. It checks both windows, key storage, selection, role and memory persistence, controls, monitor access restrictions, restart and approval.
 
@@ -86,5 +96,7 @@ To edit the captured example, set `FFMPEG` to your local FFmpeg executable and r
 - Code signing, SmartScreen reputation, upgrades across Windows versions, non-Windows packaging and prolonged unattended operation were not verified. Quota availability depends on the official CLI and account. Actual API charges can only be displayed when the provider reports them.
 
 ## 中文结论
+
+0.3.1 已从默认安装目录使用真实 ChatGPT 登录查询额度，并完成一次订阅验证。空账户、登录目录缺失、同名文件占位和找不到 CLI 共 4 种状态均已验证，覆盖 12 个视图。0.2.0、0.3.0 两条升级路径都保留待审批任务。Kimi Code 与 ZCode 的命令和用量解析使用本地测试服务验证，真实套餐尚未验证。下述多角色实测和演示来自 0.3.0。
 
 Windows 当前用户安装版直接启动内置运行时，已完成真实 ChatGPT 订阅试运行、额度查询、三角色计算任务和四角色并行文件交付。两位成员的请求重叠 11.811 秒。混合团队与全本地团队独立验收通过。已核对开始菜单与桌面快捷方式、最小化后的再次启动、旧版审批保留和两份旧稿。受保护目录的权限限制仍可能阻止程序执行。其他厂商的付费账号和独立账号的首次浏览器登录尚未实测。

@@ -2489,8 +2489,11 @@ dialog:has(.report-preview) {
   .compose-tools .bare {
     justify-content: flex-start;
   }
-  .compose-tools .primary {
+  .compose-tools > .primary {
     width: 100%;
+  }
+  .compose-tools:not(:has(.model-pick)) > button:not(.bare) {
+    grid-column: 1 / -1;
   }
   .compose-tools .model-pick svg:first-child {
     display: none;

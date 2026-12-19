@@ -5,22 +5,27 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   command,
+  binary,
   environment,
   invocation,
+  prepareZcode,
   readCli,
   codexBins,
   claudePlanStatus,
 } from '../src/providers/cli'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import {
   defaultProfile,
   claudeReady,
   codexRestricted,
   codexReady,
   codexBlocked,
+  codexHomeInvalid,
   codexSignIn,
   codexApi,
   codexUnknown,
   available,
+  needsSeparateLogin,
 } from '../src/shared'
 import { classifyCodexLogin, codexEnvironment, deniedAtStartup } from '../src/providers/codex'
 
@@ -47,6 +52,23 @@ test('Codex login refuses a blocked home, an API key and unverified status', () 
   )
   assert.equal(deniedAtStartup('Unrelated access is denied'), false)
 })
+test('An invalid CODEX_HOME can use private login without exposing or creating the original path', () => {
+  for (const reason of ['does not exist', 'is not a directory']) {
+    const stderr =
+      'Error loading configuration: CODEX_HOME points to "private-dir", but that path ' + reason
+    const status = classifyCodexLogin({ code: 1, stdout: '', stderr })
+    assert.equal(status, codexHomeInvalid)
+    assert.ok(!status.includes('private-dir'))
+    assert.ok(needsSeparateLogin(status))
+    assert.equal(available(defaultProfile('id'), status), false)
+  }
+  assert.equal(
+    classifyCodexLogin({ code: 1, stdout: '', stderr: 'A project path does not exist' }),
+    codexUnknown,
+  )
+  assert.equal(needsSeparateLogin(codexUnknown), false)
+})
+
 test('Private Codex login stays in app data without copying credentials or changing user environment', (t) => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni-account-')))
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 2 }))
@@ -182,7 +204,7 @@ test('Claude plan requires an authenticated first-party subscription and cannot 
 test('Zcode uses configured model only and modern Kimi sends long inputs over stdin', () => {
   const zcode = defaultProfile('z', 'zcode')
   const args = invocation(zcode, 'goal', '').args
-  assert.ok(args.includes('--no-browser-state'))
+  assert.ok(!args.some((arg) => arg.includes('browser')))
   assert.ok(!args.includes('--model'))
   assert.throws(() => invocation({ ...zcode, model: 'unsupported' }, 'goal', ''))
   assert.throws(() => readCli(zcode, '{"response":"stale","projection":{"status":"failed"}}'))
@@ -195,4 +217,82 @@ test('Zcode uses configured model only and modern Kimi sends long inputs over st
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('ZCode CLI 0.18.0 keeps its browser off, disables session tools and isolates run data', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'zcode-test-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 2 }))
+  const { args } = invocation(defaultProfile('z', 'zcode'), 'literal goal', cwd)
+  assert.equal(args[args.indexOf('--mode') + 1], 'plan')
+  assert.equal(args[args.indexOf('--workflow-mode') + 1], 'disabled')
+  const tools = args[args.indexOf('--disallowed-tools') + 1].split(' ')
+  for (const tool of [
+    'Read',
+    'Write',
+    'Bash',
+    'SendMessage',
+    'TaskOutput',
+    'TaskStop',
+    'TodoRead',
+    'TodoWrite',
+    'ListSessions',
+    'ReadSession',
+    'CreateSession',
+    'ForkSession',
+    'SendToSession',
+    'WaitSessions',
+    'InterruptSession',
+    'RenameSession',
+    'ListModels',
+  ])
+    assert.ok(tools.includes(tool), tool)
+  const env = prepareZcode(cwd, { PATH: 'cli-path' })
+  assert.equal(env.PATH, 'cli-path')
+  for (const k of ['ZCODE_STORAGE_DIR', 'ZCODE_SESSION_DB_PATH', 'ZCODE_LOG_DIR'])
+    assert.ok(env[k]?.startsWith(join(cwd, 'runtime')))
+  assert.equal(env.ZCODE_DATA_BASE_DIR, undefined)
+  const cfg = JSON.parse(readFileSync(join(cwd, 'zcode.json'), 'utf8'))
+  for (const option of ['hooks', 'plugins', 'skills']) assert.equal(cfg[option].enabled, false)
+  assert.equal(cfg.features.mcp, false)
+  assert.equal(cfg.features.subagent, false)
+  assert.equal(cfg.memory.use, false)
+  assert.equal(readFileSync(join(cwd, '.env'), 'utf8'), '')
+  assert.throws(() => prepareZcode(cwd, {}))
+})
+
+test(
+  'ZCode desktop bundle is never launched as a console program',
+  { skip: process.platform !== 'win32' },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'zcode-exe-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 2 }))
+    mkdirSync(join(dir, 'resources', 'glm'), { recursive: true })
+    writeFileSync(join(dir, 'resources', 'glm', 'zcode.cjs'), '')
+    const gui = join(dir, 'ZCode.exe')
+    writeFileSync(gui, '')
+    assert.throws(() => binary('zcode', gui), /独立的 ZCode CLI/)
+    const cli = join(dir, 'zcode-windows-x64.exe')
+    writeFileSync(cli, '')
+    assert.equal(binary('zcode', cli), realpathSync(cli))
+  },
+)
+
+test('ZCode maps provider-reported token fields and leaves missing totals unknown', () => {
+  const p = defaultProfile('z', 'zcode')
+  const read = (usage: object) =>
+    readCli(p, JSON.stringify({ response: 'OK', projection: { status: 'idle' }, usage }))
+  const result = read({
+    source: 'provider',
+    inputTokens: 31,
+    outputTokens: 4,
+    cacheReadTokens: 0,
+    totalTokens: 35,
+  })
+  assert.equal(result.input, 31)
+  assert.equal(result.output, 4)
+  assert.equal(result.cached, 0)
+  assert.equal(result.actualUsd, undefined)
+  assert.equal(read({ totalTokens: 35 }).input, undefined)
+  assert.equal(read({ source: 'estimated', inputTokens: 100 }).input, undefined)
+  assert.equal(read({ input_tokens: 10 }).input, 10)
 })

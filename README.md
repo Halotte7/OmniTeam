@@ -10,12 +10,16 @@ OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared 
 
 ## First run
 
-1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.1/OmniTeam-0.3.1-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.1/OmniTeam-0.3.1-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. In **模型连接** (Connections), use a signed-in [Codex CLI](https://developers.openai.com/codex/auth/), select an installed Ollama model, or enter your own API key and current prices. The interface is in Simplified Chinese. Paid API routing starts disabled.
 3. Choose **新建项目** (New project) in the project menu. Try **并行创作** (Parallel writing) in an empty project. Check the recipients, files and budget in the confirmation dialog.
 4. Open **悬浮挂件** (Monitor) to follow the handoffs. Inspect **文件变更** (Changes), then accept or reject the proposal. For a read-only report, turn off file proposals before starting.
 
 **Double-click to start.** The app includes its own runtime. Install the official Codex CLI separately. If ChatGPT is already signed in, OmniTeam detects it on startup. In **模型连接**, choose **试运行** for a real, opt-in verification that consumes subscription usage. **查询额度** requests a time-limited usage snapshot through the [official app server](https://developers.openai.com/codex/app-server/). If Windows blocks the CLI's data directory, try the standard installation first. The optional independent sign-in uses its own application directory. See [troubleshooting](docs/INSTALL.md#troubleshooting).
+
+## 0.3.1 launch and compatibility fixes
+
+The composer now offers the appropriate setup step on first launch. It retains the draft across settings visits and detects a missing or invalid `CODEX_HOME`. Correct the folder and recheck, or choose a separate sign-in. The experimental ZCode adapter also fixes launch arguments, session tool restrictions and token accounting.
 
 ## New in 0.3
 
@@ -47,7 +51,7 @@ OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared 
 | Codex CLI | Official ChatGPT login and ephemeral, read-only `codex exec` | Installed native EXE, bundled runtime, login, quota read, parallel delivery and approval |
 | Ollama | Loopback daemon, local models, JSON schemas | Live Qwen2.5 1.5B desktop run and a mixed Ollama → Codex run |
 | OpenAI, DeepSeek, GLM, Kimi, MiniMax, Qwen, Claude, Gemini | Provider-specific HTTP adapters, plus custom HTTPS Chat Completions | Local contract tests. No paid keys used for validation |
-| Kimi Code and Zcode | Experimental CLI adapters, explicit account and extension confirmation | Argument and response tests. Verify installed CLI and entitlement |
+| Kimi Code and Zcode | Experimental CLI adapters, explicit account and extension confirmation | Kimi Code 2.9.1 and ZCode CLI 0.18.0 sent tool-free requests to a local test endpoint. Subscription accounts unverified |
 | Claude Code | Official plan login and restricted `claude -p`, or a separate API-key profile | Verified CLI flags and no-login rejection. Paid plan and API calls are untested |
 
 Read the [verification notes](docs/VALIDATION.md) for successful runs, rejected proposals and limitations. A reviewer is a separate model call. It may use the same underlying model unless you pin a different one.
