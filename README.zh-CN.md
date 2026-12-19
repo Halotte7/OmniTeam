@@ -10,12 +10,16 @@
 
 ## 第一次使用
 
-1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.1/OmniTeam-0.3.1-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.1/OmniTeam-0.3.1-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 2. 在「模型连接」使用 [Codex 官方 ChatGPT 登录](https://developers.openai.com/codex/auth/)，或添加本机 Ollama 模型。也可填写自己的 API Key 和当前单价，再设置正数预算。付费 API 默认关闭。
 3. 在左上角新建空项目，选择「并行创作」示例。点击「启动团队」，核对候选模型、共享内容、调用次数和预算。
 4. 打开「悬浮挂件」查看分工和消息。在「文件变更」核对完整提案，再批准或拒绝。只需要分析时，可在「半自主」菜单关闭文件改动。
 
 **双击即可启动**。安装包内置运行时，已登录 ChatGPT 的官方 Codex CLI 会被自动识别。首次使用可在「模型连接」里完成登录，再选择「试运行」发起一次真实订阅验证。点击「查询额度」可查看官方返回的用量窗口。如果 Codex 登录目录受限，先使用默认安装位置。仍受限时可选择独立登录。[查看常见问题](docs/INSTALL.md#troubleshooting)
+
+## 0.3.1 启动与兼容性修复
+
+首次启动时，工作台会按当前状态显示「登录 ChatGPT」「安装说明」或「独立登录」。切换到模型连接后，当前任务草稿仍会保留。若 `CODEX_HOME` 指向无效路径，可修正后点「重新检测」，也可在应用内独立登录。ZCode 实验性接入已修正命令行参数、会话工具限制和 Token 统计。
 
 ## 0.3 新增功能
 
@@ -48,7 +52,7 @@
 | Codex CLI | 官方 ChatGPT 登录，只读临时执行 | 直接启动正式版 EXE 完成订阅试运行、额度查询、并行任务和审批写入 |
 | Ollama | 回环地址、本地模型、JSON 结构约束 | Qwen2.5 1.5B 已在 Windows 原生桌面实测，也完成了与 Codex 的跨模型交接 |
 | OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini | 独立 HTTP 适配器，支持自定义兼容 HTTPS 地址 | 已做本地接口契约测试，未使用付费密钥实测 |
-| Kimi Code、Zcode | 实验性官方 CLI 接入，需自行确认套餐与扩展权限 | 已测参数和响应解析，未验证真实账号 |
+| Kimi Code、Zcode | 实验性官方 CLI 接入，需自行确认套餐与扩展权限 | Kimi Code 2.9.1 和 ZCode CLI 0.18.0 已用本地测试服务验证无工具请求，未验证真实套餐 |
 | Claude Code | 独立的官方套餐登录通道和 API Key 通道，限制工具和扩展 | 已测 CLI 参数和未登录拦截，未使用真实套餐或付费密钥 |
 
 [验证记录](docs/VALIDATION.md) 包含成功样例、明确拦下的错误和当前限制。各角色使用独立模型调用，默认可以共享同一底层模型。若要固定审核员的默认模型，可在「团队角色」中长期锁定。

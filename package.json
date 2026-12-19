@@ -1,7 +1,7 @@
 {
   "name": "omniteam-desktop",
   "productName": "OmniTeam",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A local-first desktop workspace for real multi-agent collaboration",
   "author": "OmniTeam contributors",
   "license": "MIT",
