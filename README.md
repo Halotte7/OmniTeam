@@ -10,14 +10,23 @@ OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared 
 
 ## First run
 
-1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.2.0/OmniTeam-0.2.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.2.0/OmniTeam-0.2.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. In **模型连接** (Connections), use a signed-in [Codex CLI](https://developers.openai.com/codex/auth/), select an installed Ollama model, or enter your own API key and current prices. The interface is in Simplified Chinese. Paid API routing starts disabled.
 3. Choose **新建项目** (New project) in the project menu. Try **并行创作** (Parallel writing) in an empty project. Check the recipients, files and budget in the confirmation dialog.
 4. Open **悬浮挂件** (Monitor) to follow the handoffs. Inspect **文件变更** (Changes), then accept or reject the proposal. For a read-only report, turn off file proposals before starting.
 
 **Double-click to start.** The app includes its own runtime. Install the official Codex CLI separately. If ChatGPT is already signed in, OmniTeam detects it on startup. In **模型连接**, choose **试运行** for a real, opt-in verification that consumes subscription usage. **查询额度** requests a time-limited usage snapshot through the [official app server](https://developers.openai.com/codex/app-server/). If Windows blocks the CLI's data directory, try the standard installation first. The optional independent sign-in uses its own application directory. See [troubleshooting](docs/INSTALL.md#troubleshooting).
 
-## New in 0.2
+## New in 0.3
+
+- **Assign a model for one task.** Use Ollama for planning and drafting and ChatGPT for review, for example. Unassigned roles still use automatic routing.
+- **Check what will be shared.** Expand the project memory and selected text files in the confirmation dialog. A changed input blocks dispatch until you preview it again.
+- **Verify delivery.** The app checks for changes before approval and reads back the written files. **核对现状** compares today's files with the reviewed proposal.
+- **Inspect usage.** See dispatch times, parallel work, missing receipts and billing channels. **导出报告** saves a local TXT summary. Goals, model names, replies, handoffs and file names are optional.
+
+[Mixed team](docs/media/mixed-assignments.png) · [Call timeline](docs/media/mixed-usage.png) · [Delivery](docs/media/mixed-delivery.png) · [Local report](docs/media/mixed-report.png)
+
+## Working on the desktop
 
 - Choose the specialists available for each run. Inspect dependencies, durations and receipts under **任务分工**. Select a task to isolate its handoffs.
 - Press `Ctrl + K` to search goals and deliveries in this project. **继续协作** opens a new read-only task with a removable excerpt of the reviewed result. Files, project memory and API budgets start cleared.
@@ -28,9 +37,9 @@ OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared 
 ## How the team works
 
 - A validated task graph, parallel execution, dependency handoffs, one direct question per job, conflict arbitration and up to two revision rounds. Multiple roles can share a model or use different providers.
-- Seven built-in roles, editable duties, custom roles and optional model pins. Routing scores L1–L3 capability, speed, reliability, price and cooldown. Every attempt has a recorded route and receipt.
+- Seven built-in roles, editable duties, custom roles and optional model pins. Routing scores L1–L3 capability, speed, reliability, price and cooldown. The timeline matches dispatches with returned receipts and flags missing data.
 - A separate draggable, zoomable, always-on-top monitor with pause, resume and stop. Pausing blocks new calls. Already dispatched requests can still incur usage.
-- Selected UTF-8 files, opt-in project memory, local SQLite history and private Git worktrees. No commands from model output run on the host. Automatic delivery is limited to a narrow set of newly created plain text documents. Overwrites, code and configuration still need approval.
+- Selected UTF-8 files, switchable project memory, local SQLite history and private Git worktrees. No commands from model output run on the host. Automatic delivery is limited to a narrow set of newly created plain text documents. Overwrites, code and configuration still need approval.
 - A local call limit and an estimated API budget. Token counts use provider receipts. Missing costs and subscription balances stay **unknown**. The provider's bill is authoritative.
 
 | Connection | Supported path | Validation |

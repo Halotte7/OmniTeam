@@ -10,14 +10,23 @@
 
 ## 第一次使用
 
-1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.2.0/OmniTeam-0.2.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.2.0/OmniTeam-0.2.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.0/OmniTeam-0.3.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 2. 在「模型连接」使用 [Codex 官方 ChatGPT 登录](https://developers.openai.com/codex/auth/)，或添加本机 Ollama 模型。也可填写自己的 API Key 和当前单价，再设置正数预算。付费 API 默认关闭。
 3. 在左上角新建空项目，选择「并行创作」示例。点击「启动团队」，核对候选模型、共享内容、调用次数和预算。
 4. 打开「悬浮挂件」查看分工和消息。在「文件变更」核对完整提案，再批准或拒绝。只需要分析时，可在「半自主」菜单关闭文件改动。
 
 **双击即可启动**。安装包内置运行时，已登录 ChatGPT 的官方 Codex CLI 会被自动识别。首次使用可在「模型连接」里完成登录，再选择「试运行」发起一次真实订阅验证。点击「查询额度」可查看官方返回的用量窗口。如果 Codex 登录目录受限，先使用默认安装位置。仍受限时可选择独立登录。[查看常见问题](docs/INSTALL.md#troubleshooting)
 
-## 0.2 新增功能
+## 0.3 新增功能
+
+- **单次分工**。在「本轮团队」中为某个角色指定模型。例如用 Ollama 起草，让 ChatGPT 独立审核。没有指定的成员仍按能力和预算路由。
+- **发送前核对**。授权页可展开文件和记忆全文。确认前内容发生变化，应用会要求重新预览。再次启动程序会唤回已打开的窗口。
+- **文件交付**。审批前检查同名文件和外部修改。写入后逐项回读，之后可在「交付结果」里点「核对现状」。
+- **用量与报告**。「用量」展示每次派发、耗时、并行时长和计费渠道。导出 TXT 默认仅含统计及调用明细，勾选目标、对话或文件名后可以在本地预览全文。
+
+[混合团队分工](docs/media/mixed-assignments.png) · [真实调用时间线](docs/media/mixed-usage.png) · [交付核对](docs/media/mixed-delivery.png) · [统计报告](docs/media/mixed-report.png)
+
+## 桌面操作
 
 - **按任务组队**。点击「本轮团队」限定可参与的成员。在「任务分工」里查看每项工作的依赖、耗时和回执，点进对应的交接记录。
 - **接续工作**。用 `Ctrl + K` 搜索项目内的任务目标或交付结果。选中已完成的任务后点击「继续协作」，下一轮可引用上次的审核结果，默认不带文件、项目记忆或 API 预算。
@@ -42,7 +51,7 @@
 | Kimi Code、Zcode | 实验性官方 CLI 接入，需自行确认套餐与扩展权限 | 已测参数和响应解析，未验证真实账号 |
 | Claude Code | 独立的官方套餐登录通道和 API Key 通道，限制工具和扩展 | 已测 CLI 参数和未登录拦截，未使用真实套餐或付费密钥 |
 
-[验证记录](docs/VALIDATION.md) 包含成功样例、明确拦下的错误和当前限制。各角色使用独立模型调用，默认可以共享同一底层模型。若要跨模型审核，请在「团队角色」为审核员指定模型。
+[验证记录](docs/VALIDATION.md) 包含成功样例、明确拦下的错误和当前限制。各角色使用独立模型调用，默认可以共享同一底层模型。若要固定审核员的默认模型，可在「团队角色」中长期锁定。
 
 ## 源码运行
 

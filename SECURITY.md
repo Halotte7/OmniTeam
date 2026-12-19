@@ -8,6 +8,7 @@ Please report issues privately using GitHub's security reporting option when ava
 
 ## What leaves the device
 
+- The workspace previews the selected files and enabled memory locally. Dispatch is blocked if the goal, project, shared files, memory or referenced text no longer match that preview. Team replies are produced after dispatch and can pass between authorized models.
 - Each authorized connection may receive the goal, role instructions, selected file paths and contents, enabled project memory and relevant team messages. Fallback routes can cross providers within this list. Check the recipients before confirming each run.
 - The local-only switch excludes external API and subscription profiles at dispatch. Ollama is contacted on loopback. Remote tags and remote metadata are rejected before sending the prompt. Use a trusted daemon with cloud features disabled for sensitive work.
 - Official CLIs manage their own identity, telemetry and retention. OmniTeam checks login status through supported commands where available. Older Kimi Code builds and Zcode use prompt arguments visible to local process monitors. Their login type and extra charges require user confirmation. Test them only with non-sensitive content and a clean configuration.
@@ -20,6 +21,8 @@ A follow-up can include an explicitly previewable excerpt of a prior delivery, u
 On Windows the service stores API keys as [DPAPI](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata) blobs scoped to the current user. The UI can see which profiles have a saved key. Editing a connection to use another endpoint or executable requires entering a new key. The experimental Electron host requires an available OS credential store.
 
 **Project text, goal history, approved memory, model replies, diffs and Git snapshots are ordinary local files and SQLite data.** They are not encrypted by OmniTeam. Protect your account and device. Removing a task discards its history and private workspace, while delivered files, backups, vendor logs and CLI caches have separate lifecycles. Uninstalling preserves user data.
+
+Exported reports are ordinary UTF-8 text files in the application data folder under `reports`. By default they include role labels, timing, routing tiers, token and cost data, and delivery counts. Optional sections may reveal project content. The scanner can miss sensitive data. Review the preview and manage exported files separately. Deleting the original run does not remove exported copies.
 
 The independent Codex sign-in uses a private `.codex-cli` directory under the application's data folder. The official CLI controls storage there. Treat the directory as sensitive and exclude it from shared projects, public archives and support reports. Switching back to the default login leaves that separate profile intact. To sign it out, use the official CLI's logout command with that exact scope and the same OS user. Signing out of the default account can affect other Codex clients.
 
