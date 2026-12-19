@@ -1,7 +1,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultProfile, defaults, type Profile } from '../src/shared'
-import { choose, complexity, record, reservation, totals } from '../src/core/router'
+import { callLog, choose, complexity, record, reservation, totals, overlapMs } from '../src/core/router'
+test('measured parallel time counts a triple overlap once and ignores missing receipts', () => {
+  const interval = (started: number, ended?: number) => ({
+    started,
+    ended,
+    role: 'a',
+    model: '',
+    billing: 'local' as const,
+  })
+  assert.equal(
+    overlapMs([
+      interval(2, 7),
+      interval(4, 6),
+      interval(1, 10),
+      interval(11, 15),
+      interval(13, 17),
+      interval(0),
+    ]),
+    7,
+  )
+  assert.equal(overlapMs([interval(0, 2), interval(2, 5), interval(9, 8)]), 0)
+})
 const small = defaultProfile('small', 'ollama'),
   big = defaultProfile('big'),
   paid = defaultProfile('pay', 'openai')
@@ -41,4 +62,58 @@ test('missing usage never becomes a reported zero, subscriptions never become AP
   assert.equal(r.spent, 0.1)
   assert.equal(r.actual, undefined)
   assert.equal(r.unknown, 1)
+})
+test('parallel receipts stay paired and lost or in-flight API receipts keep actual cost unknown', () => {
+  const route = (n: number, billing: 'api' | 'subscription' | 'local' = 'api') => ({
+    at: n,
+    from: 'system',
+    to: 'member' + n,
+    kind: 'route' as const,
+    text: '',
+    route: {
+      sequence: n,
+      billing,
+      model: 'M' + n,
+      level: 1 as const,
+      tier: 2 as const,
+      retry: 0,
+    },
+  })
+  const reply = (n: number) => ({
+    at: 10 + n,
+    from: 'member' + n,
+    to: 'system',
+    kind: 'usage' as const,
+    text: 'result' + n,
+    charge: {
+      sequence: n,
+      billing: 'api' as const,
+      actualUsd: n,
+      ok: true,
+      ms: 10,
+      input: 20,
+      output: 5,
+      modelId: 'm',
+      reserved: 3,
+    },
+  })
+  const partial = { events: [route(1), route(2), route(3, 'subscription'), route(4, 'local'), reply(2)] }
+  const t = totals(partial)
+  assert.equal(t.api, 2)
+  assert.equal(t.subscription, 1)
+  assert.equal(t.local, 1)
+  assert.equal(t.spent, 2)
+  assert.equal(t.unknown, 3)
+  assert.equal(t.actual, undefined)
+  const complete = { events: [...partial.events, reply(1)] }
+  assert.equal(totals(complete).actual, 3)
+  assert.deepEqual(
+    callLog(complete).map((c) => [c.role, c.model, c.charge?.sequence]),
+    [
+      ['member1', 'result1', 1],
+      ['member2', 'result2', 2],
+      ['member3', 'M3', undefined],
+      ['member4', 'M4', undefined],
+    ],
+  )
 })
