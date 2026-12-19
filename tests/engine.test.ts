@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtempSync, rmSync, realpathSync, readdirSync, readFileSync } from 'node:fs'
 import { defaultProfile, defaults, type RequestSpec } from '../src/shared'
 import { approve, Engine, type Setup } from '../src/core/engine'
 import { validatePlan } from '../src/core/protocol'
-import { totals } from '../src/core/router'
+import { totals, ConnectionBlocked } from '../src/core/router'
 const plan = {
   strategy: 'split',
   jobs: [
@@ -56,6 +57,63 @@ function setup(t: TestContext, responses: unknown[], options: Partial<RequestSpe
     },
   }
 }
+test('a blocked CLI is not retried or used by later team members', async (t) => {
+  const denied = () => {
+    throw new ConnectionBlocked('permission required')
+  }
+  const one = setup(t, [denied])
+  const failed = await new Engine(one).start()
+  assert.equal(failed.calls, 1)
+  assert.equal(failed.error, 'permission required')
+  assert.equal(failed.reserved, 0)
+  const alternatives = setup(t, [denied, plan, output(), output(), review])
+  alternatives.profiles.push({ ...defaultProfile('b', 'ollama'), tier: 3 })
+  const switched = await new Engine(alternatives).start()
+  assert.equal(switched.stage, 'approval')
+  assert.deepEqual(
+    switched.events.filter((e) => e.charge).map((e) => e.charge?.modelId),
+    ['a', 'b', 'b', 'b', 'b'],
+  )
+})
+test('a task can restrict the role pool without removing planning or cross-review', async (t) => {
+  const opt = setup(
+    t,
+    [
+      (prompt: string) => {
+        assert.match(prompt, /Choose from developer\./)
+        assert.ok(!prompt.includes('"id":"designer"'))
+        return { ...plan, jobs: [plan.jobs[0]] }
+      },
+      output(),
+      review,
+    ],
+    { workers: ['developer'] },
+  )
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'approval')
+  assert.deepEqual(
+    r.roles.map((x) => x.id),
+    ['leader', 'developer', 'reviewer'],
+  )
+  for (const ids of [['unknown'], ['reviewer'], ['leader'], ['developer', 'developer']])
+    assert.throws(() => new Engine({ ...opt, spec: { ...opt.spec, workers: ids } }), /角色不可用/)
+})
+test('follow-up shares only the explicit delivery excerpt with every participant', async (t) => {
+  const inspect = (answer: unknown) => (prompt: string) => {
+    assert.match(prompt, /"previousDelivery":"prior answer"/)
+    assert.match(prompt, /"projectMemory":""/)
+    assert.match(prompt, /"sharedFiles":\[\]/)
+    return answer
+  }
+  const opt = setup(
+    t,
+    [inspect({ ...plan, jobs: [plan.jobs[0]] }), inspect(output()), inspect(review)],
+    { reference: { runId: randomUUID(), text: 'prior answer' }, useMemory: false },
+  )
+  assert.equal((await new Engine(opt).start()).stage, 'approval')
+  opt.spec.reference!.text = 'password=AAAAAAAAAAAAAAAAAAAA'
+  assert.throws(() => new Engine(opt), /敏感/)
+})
 test('dependencies must be a finite DAG with active roles', () => {
   for (const deps of [['a'], ['missing']])
     assert.throws(() => validatePlan({ ...plan, jobs: [{ ...plan.jobs[0], deps }] }, defaults, 2))
@@ -88,6 +146,18 @@ test('two workers overlap, conflict is negotiated, no writes until approved', as
   ])
   const r = await new Engine(opt).start()
   assert.equal(peak, 2)
+  assert.ok(r.jobs.every((j) => j.started && j.ended && j.ended >= j.started))
+  assert.deepEqual(
+    r.events.filter((e) => e.route).map((e) => e.route!.sequence),
+    [1, 2, 3, 4, 5, 6],
+  )
+  assert.deepEqual(
+    r.events
+      .filter((e) => e.charge)
+      .map((e) => e.charge!.sequence)
+      .sort(),
+    [1, 2, 3, 4, 5, 6],
+  )
   assert.equal(r.stage, 'approval')
   assert.equal(r.calls, 6)
   assert.deepEqual(readdirSync(opt.project.root), [])

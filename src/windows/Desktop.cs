@@ -16,7 +16,7 @@ using System.Reflection;
 [assembly: AssemblyTitle("OmniTeam")]
 [assembly: AssemblyProduct("OmniTeam")]
 [assembly: AssemblyCompany("OmniTeam contributors")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
 
 namespace OmniTeam {
     sealed class Surface : Form {
@@ -96,7 +96,7 @@ namespace OmniTeam {
         Stream channel;
         readonly string posFile;
         static readonly Encoding Utf8=new UTF8Encoding(false);
-        public Host(bool check, bool external){
+        public Host(bool check, bool external, string testProfile){
             frontend=external;
             verify=check;
             home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OmniTeam","data");
@@ -104,7 +104,15 @@ namespace OmniTeam {
             #if DEBUG
             if(!check)home=Environment.GetEnvironmentVariable("OMNI_TEST_DATA")??Path.Combine(Base,"debug-data");
             #endif
+            // A release test may only create a fresh GUID folder in the temporary directory.
+            // No project or credential from the production database is opened.
+            if(testProfile!=null) {
+                home=Path.Combine(Path.GetTempPath(),"OmniTeam-acceptance-"+testProfile);
+                if(Directory.Exists(home))throw new IOException("验收目录已存在");
+            }
             Directory.CreateDirectory(home);
+            using(new FileStream(Path.Combine(home,".startup-"+Guid.NewGuid().ToString("N")),FileMode.CreateNew,
+              FileAccess.Write,FileShare.None,4096,FileOptions.DeleteOnClose)){}
             posFile=Path.Combine(home,"widget.txt");
             main=new Surface(this,false);
         }
@@ -177,7 +185,7 @@ namespace OmniTeam {
             };
             node.ErrorDataReceived+=(s,e)=>{};
             node.Exited+=delegate{
-                if(!closing)try{main.BeginInvoke((Action)(()=>Fatal("本地服务已退出。请重启 OmniTeam。")));}catch(InvalidOperationException){}
+                if(!closing)try{main.BeginInvoke((Action)(()=>Fatal("本地服务已退出。请确认程序安装完整、当前用户可以写入应用数据目录。建议在默认安装位置重新打开。")));}catch(InvalidOperationException){}
             };
             node.Start();channel=node.StandardInput.BaseStream;node.BeginOutputReadLine();node.BeginErrorReadLine();
             workerReady=true;
@@ -298,14 +306,24 @@ namespace OmniTeam {
             bool verify=args.Length==1&&args[0]=="--health-check";
             if(verify)Environment.ExitCode=1;
             bool owner;
-            bool independent=verify;
+            Guid testId;
+            string testProfile=null;
+            if(args.Length>0&&args[0]=="--test-profile"){
+                if(args.Length!=2||!Guid.TryParseExact(args[1],"N",out testId)){Environment.ExitCode=2;return;}
+                testProfile=testId.ToString("N");
+            }
+            bool independent=verify||testProfile!=null;
             #if DEBUG
             independent=true;
             #endif
             using(var mutex=new System.Threading.Mutex(true,independent?"Local\\OmniTeam-"+Guid.NewGuid():"Local\\OmniTeam-Desktop-01",out owner)){
                 if(!owner){MessageBox.Show("OmniTeam 正在运行，请切换到工作台。","OmniTeam");return;}
-                try{new Host(verify,args.Length==1&&args[0]=="--view"&&Console.IsInputRedirected&&Console.IsOutputRedirected).Run();}
-                catch(Exception e){Environment.ExitCode=1;if(!verify)MessageBox.Show(e.Message,"OmniTeam");}
+                try{new Host(verify,args.Length==1&&args[0]=="--view"&&Console.IsInputRedirected&&Console.IsOutputRedirected,testProfile).Run();}
+                catch(UnauthorizedAccessException){
+                    Environment.ExitCode=1;
+                    if(!verify&&testProfile==null)MessageBox.Show("Windows 拒绝了对应用数据目录的写入。请使用 OmniTeam 安装包的默认位置（当前用户）安装并打开，或联系设备管理员检查目录权限。无需以管理员身份运行。","OmniTeam",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                }
+                catch(Exception e){Environment.ExitCode=1;if(!verify&&testProfile==null)MessageBox.Show(e.Message,"OmniTeam");}
             }
         }
     }

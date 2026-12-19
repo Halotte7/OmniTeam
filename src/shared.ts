@@ -21,6 +21,16 @@ export type Provider = keyof typeof services
 export type Billing = (typeof services)[Provider][1]
 export const channel = { subscription: '订阅 CLI', api: 'API', local: '本地' }
 export const codexReady = 'ChatGPT 已登录'
+export const codexRestricted = '已登录，但 Codex 的本地目录无法写入'
+export const codexBlocked = 'Codex 无权写入当前登录目录'
+export const codexApi = '使用了 API Key，订阅通道已停用'
+export const codexSignIn = '需要登录 ChatGPT'
+export const codexUnknown = '无法确认 Codex 登录方式，请重新检测'
+export const codexNotFound = '未找到官方 Codex CLI'
+export const authPending = '等待官方浏览器登录'
+export const checkingCodex = '正在验证订阅执行'
+export const needsSeparateLogin = (s?: string) =>
+  s === codexRestricted || s === codexBlocked || s === codexApi
 export const claudeReady = 'Claude 订阅已登录'
 export const localReady = '本地模型可用'
 export const portNumber = z.number().int().min(1024).max(65535)
@@ -60,9 +70,13 @@ export const profileSchema = z.object({
   endpoint: z.string().max(400).default(''),
   localPort: portNumber.optional(),
   binary: z.string().max(500).default(''),
+  separateLogin: z.boolean().optional(),
 })
 export type Profile = z.infer<typeof profileSchema>
 export function modelName(p: Profile) {
+  if (p.provider === 'codex') {
+    return 'Codex CLI / ' + (p.model || 'ChatGPT') + (p.separateLogin ? ' · 独立登录' : '')
+  }
   const port =
     p.provider === 'ollama' && p.localPort && p.localPort !== 11434
       ? ' (127.0.0.1:' + p.localPort + ')'
@@ -121,8 +135,35 @@ export const requestSchema = z.object({
   allowFiles: z.boolean(),
   useMemory: z.boolean(),
   localOnly: z.boolean().optional(),
+  workers: z
+    .array(roleSchema.shape.id)
+    .min(1)
+    .max(18)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
+  reference: z.object({ runId: z.string().uuid(), text: z.string().min(1).max(5000) }).optional(),
 })
 export type RequestSpec = z.infer<typeof requestSchema>
+export const isWorker = (r: Role) => r.id !== 'leader' && r.id !== 'reviewer'
+export function eligibleRoles(
+  roles: Role[],
+  models: Profile[],
+  spec: Pick<RequestSpec, 'workers' | 'budget' | 'localOnly'>,
+) {
+  return roles.filter(
+    (r) =>
+      r.enabled &&
+      (!spec.workers || !isWorker(r) || spec.workers.includes(r.id)) &&
+      models.some(
+        (p) =>
+          p.enabled &&
+          p.skills.includes(r.skill) &&
+          (!r.pin || r.pin === p.id) &&
+          (!spec.localOnly || services[p.provider][1] === 'local') &&
+          (services[p.provider][1] !== 'api' || spec.budget > 0),
+      ),
+  )
+}
 export type Stats = {
   success: number
   failure: number
@@ -132,7 +173,16 @@ export type Stats = {
 }
 export type Usage = { input?: number; output?: number; cached?: number; actualUsd?: number }
 export type Receipt = Usage & { text: string; model?: string }
+export type CodexWindow = { usedPercent: number; windowDurationMins?: number; resetsAt?: number }
+export type CodexLimits = { at: number; windows: CodexWindow[] }
+export function validLimits(snapshot?: CodexLimits, now = Date.now()) {
+  if (!snapshot || now < snapshot.at || now - snapshot.at >= 600000) return
+  const windows = snapshot.windows.filter((w) => w.resetsAt == null || w.resetsAt * 1000 > now)
+  if (windows.length) return { at: snapshot.at, windows }
+}
+export type CodexTest = Pick<Receipt, 'input' | 'output'> & { at: number; ok: boolean; issue?: string }
 export type Charge = Usage & {
+  sequence?: number
   modelId: string
   billing: Billing
   estimate?: number
@@ -175,6 +225,8 @@ export type Job = {
   level: Level
   state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'
   model?: string
+  started?: number
+  ended?: number
   summary?: string
 }
 export type Message = {
@@ -185,6 +237,7 @@ export type Message = {
   kind: 'route' | 'message' | 'status' | 'usage' | 'issue'
   job?: string
   charge?: Charge
+  route?: { sequence: number; model: string; billing: Billing; level: Level; tier: Level; retry: number }
 }
 export type FileEdit = { path: string; content: string }
 export type Change = FileEdit & { before: string | null; author: string }
@@ -209,7 +262,14 @@ export type Run = {
   roles: Role[]
   revision?: number
 }
+export type TaskSummary = Pick<Run, 'id' | 'created' | 'stage'> & { spec: Pick<RequestSpec, 'goal'> }
+export function referenceFrom(run: Run) {
+  if (run.stage !== 'done' || !run.result.trim()) return
+  const text = run.result.slice(0, 5000).replace(/[\uD800-\uDBFF]$/, '')
+  return { runId: run.id, text }
+}
 export interface Snapshot {
+  theme?: 'light' | 'dark'
   projects: Project[]
   projectId: string
   profiles: Profile[]
@@ -217,8 +277,12 @@ export interface Snapshot {
   stats: Record<string, Stats>
   roles: Role[]
   run?: Run
-  history: Pick<Run, 'id' | 'created' | 'stage' | 'spec'>[]
+  history: TaskSummary[]
   status: Record<string, string>
+  codexTests?: Record<string, CodexTest>
+  codexLimits?: Record<string, CodexLimits>
+  limitsIssue?: Record<string, string>
+  connecting?: string
   busy: boolean
   widget: boolean
   small: boolean

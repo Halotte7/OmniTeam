@@ -66,6 +66,7 @@ export function context(run: Run, memory: string, source: Map<string, string>) {
   return JSON.stringify({
     goal: run.spec.goal,
     projectMemory: run.spec.useMemory ? memory : '',
+    previousDelivery: run.spec.reference?.text,
     sharedFiles: Array.from(source, ([path, content]) => ({ path, content })),
   })
 }

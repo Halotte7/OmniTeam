@@ -70,17 +70,21 @@ export class Store {
     const row = this.db.prepare('SELECT data FROM runs WHERE id=?').get(id)
     return row ? JSON.parse(String(row.data)) : undefined
   }
-  history(project: string): Snapshot['history'] {
+  history(project: string, keyword = '', filter = 'all'): Snapshot['history'] {
     return this.db
       .prepare(
-        "SELECT id,created,stage,json_extract(data,'$.spec') spec FROM runs WHERE project=? ORDER BY created DESC LIMIT 100",
+        `SELECT id,created,stage,substr(json_extract(data,'$.spec.goal'),1,280) goal FROM runs
+         WHERE project=? AND (?='all' OR stage=? OR (?='failed' AND stage IN ('interrupted','stopped','rejected')))
+         AND (?='' OR instr(lower(json_extract(data,'$.spec.goal')),lower(?))>0
+              OR instr(lower(json_extract(data,'$.result')),lower(?))>0)
+         ORDER BY created DESC, rowid DESC LIMIT 100`,
       )
-      .all(project)
+      .all(project, filter, filter, filter, keyword, keyword, keyword)
       .map((row) => ({
         id: String(row.id),
         created: Number(row.created),
         stage: row.stage as Run['stage'],
-        spec: JSON.parse(String(row.spec)),
+        spec: { goal: String(row.goal) },
       }))
   }
   removeRun(id: string) {

@@ -11,6 +11,7 @@ export function providers(
   secret: (id: string) => Promise<string | undefined>,
   transport?: Transport,
   proxy?: string,
+  dataRoot?: string,
 ): Invoke {
   return async (p, prompt, signal, shape) => {
     const key = services[p.provider][1] === 'api' ? await secret(p.id) : undefined
@@ -18,7 +19,7 @@ export function providers(
     try {
       const result = await (services[p.provider][3] || p.provider === 'compatible'
         ? callHttp(p, prompt, key, timeout, p.provider === 'ollama' ? fetch : transport, shape)
-        : callCli(p, prompt, key, timeout, proxy))
+        : callCli(p, prompt, key, timeout, proxy, dataRoot))
       if (key && JSON.stringify(result).includes(key)) throw Error('响应包含密钥，已丢弃')
       return result
     } catch (e) {

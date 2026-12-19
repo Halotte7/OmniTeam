@@ -1,28 +1,41 @@
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
-import { resolve, join } from 'node:path'
+import { resolve, join, dirname, basename } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { once } from 'node:events'
-export async function nativeWindow(profile) {
+export async function nativeWindow(
+  profile,
+  installation = resolve('release/debug'),
+  acceptance = false,
+) {
   const cache = resolve('.cache')
   await mkdir(cache, { recursive: true })
-  profile = profile || (await mkdtemp(join(cache, 'host-')))
+  const id = acceptance ? randomUUID().replaceAll('-', '') : ''
+  profile = acceptance
+    ? join(tmpdir(), 'OmniTeam-acceptance-' + id)
+    : profile || (await mkdtemp(join(cache, 'host-')))
   const socket = createServer()
   socket.listen(0, '127.0.0.1')
   await once(socket, 'listening')
   const port = socket.address().port
   await new Promise((r) => socket.close(r))
-  const external = process.env.OMNI_NODE_HOST === '1'
+  const external = !acceptance && process.env.OMNI_NODE_HOST === '1'
   const child = spawn(
-    external ? process.execPath : resolve('release/debug/OmniTeam.exe'),
-    external ? [resolve('release/debug/worker.cjs'), '--desktop'] : [],
+    external ? process.execPath : join(installation, 'OmniTeam.exe'),
+    external
+      ? [join(installation, 'worker.cjs'), '--desktop']
+      : acceptance
+        ? ['--test-profile', id]
+        : [],
     {
       windowsHide: true,
       env: {
         ...process.env,
-        OMNI_TEST_DATA: profile,
+        OMNI_TEST_DATA: acceptance ? undefined : profile,
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port,
       },
     },
@@ -71,6 +84,13 @@ export async function nativeWindow(profile) {
       close: async () => {
         await browser.close().catch(() => {})
         await stop()
+        if (
+          acceptance &&
+          dirname(profile) === tmpdir() &&
+          basename(profile) === 'OmniTeam-acceptance-' + id &&
+          (await realpath(profile)) === profile
+        )
+          await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
       },
     }
     return { app, page, profile }

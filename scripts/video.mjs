@@ -6,7 +6,13 @@ const dir = resolve(process.argv[2]),
   ffmpeg = process.env.FFMPEG || 'ffmpeg'
 const frames = JSON.parse(readFileSync(join(dir, 'frames.json')))
 const proof = JSON.parse(readFileSync(join(dir, 'proof.json')))
-if (!proof.approved) throw Error('A verified run is required')
+if (
+  !proof.approved ||
+  proof.worker !== 'bundled' ||
+  !proof.checks?.approvedFilesMatch ||
+  !(proof.parallelOverlapMs > 0)
+)
+  throw Error('A verified native parallel run is required')
 const sections = [
   ['input', '提出目标', '给出文件名、分工要求和验收条件。', 'Set the goal', 4],
   ['scope', '确认授权', '核对共享范围、订阅通道和调用上限。', 'Check permissions', 3],
@@ -53,7 +59,7 @@ for (const [id, name, desc, en, seconds] of sections) {
     text(1482, 207, '桌面悬浮挂件', 26, '#1e3156', 'bold') +
     text(1482, 248, 'Live monitor', 21, '#607298') +
     text(1482, 908, 'Codex CLI  /  ChatGPT', 23, '#273c6a', 'bold') +
-    text(1482, 948, '真实任务录屏 · 等待片段已加速', 19, '#57698a') +
+    text(1482, 948, '原生应用实录 · 等待片段已加速', 19, '#57698a') +
     text(1482, 1006, en, 24, '#4053cb', 'bold') +
     '</svg>'
   const base = new Resvg(svg, { font: { loadSystemFonts: true, defaultFontFamily: 'Microsoft YaHei' } })

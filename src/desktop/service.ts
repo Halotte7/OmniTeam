@@ -9,9 +9,20 @@ import { checkText, inventory, rootPath } from '../core/files'
 import { Workspace } from '../core/workspace'
 import { providers } from '../providers'
 import { binary, command, detect, environment } from '../providers/cli'
+import { codexEnvironment, CodexSetupError, codexTestPrompt } from '../providers/codex'
+import { readCodexLimits } from '../providers/limits'
 import { listLocal, validateEndpoint } from '../providers/http'
 import {
   available,
+  authPending,
+  checkingCodex,
+  codexReady,
+  codexSignIn,
+  needsSeparateLogin,
+  referenceFrom,
+  type CodexTest,
+  type CodexLimits,
+  validLimits,
   localReady,
   portNumber,
   defaults,
@@ -36,6 +47,28 @@ let projects: Project[] = [],
   roles = defaults
 let status: Record<string, string> = {},
   stats: Record<string, Stats> = {}
+const tests: Record<string, CodexTest> = {}
+const limits: Record<string, CodexLimits> = {}
+const limitsIssue: Record<string, string> = {}
+function forgetConnection(key: string) {
+  delete tests[key]
+  delete limits[key]
+  delete limitsIssue[key]
+}
+function freshLimits(run?: Run) {
+  const visible: Record<string, CodexLimits> = {}
+  for (const [key, entry] of Object.entries(limits)) {
+    const current = validLimits(entry)
+    if (!current) {
+      delete limits[key]
+      continue
+    }
+    if (!run || run.events.some((e) => e.charge?.modelId === key && e.charge.billing === 'subscription'))
+      visible[key] = current
+  }
+  return visible
+}
+const checks = new Map<string, symbol>()
 
 import type { Transport } from '../providers/http'
 export interface Platform {
@@ -55,7 +88,7 @@ let host: Platform
 let widget = false,
   small = false,
   scale = 1,
-  login: AbortController | undefined
+  login: { id: string; controller: AbortController } | undefined
 const id = z.string().uuid()
 const project = () => projects.find((p) => p.id === projectId)!
 function notify() {
@@ -78,6 +111,7 @@ export function snapshot(panel = false): Snapshot {
       run.changes = []
       run.spec.selected = []
       run.spec.folder = ''
+      delete run.spec.reference
       run.memory = undefined
       run.result = ''
       run.roles = run.roles.map((r) => ({ ...r, duty: '', pin: null }))
@@ -93,6 +127,7 @@ export function snapshot(panel = false): Snapshot {
       roles: [],
       history: [],
       status: {},
+      codexLimits: run ? freshLimits(run) : {},
     }
   }
   return {
@@ -106,10 +141,16 @@ export function snapshot(panel = false): Snapshot {
     run,
     history: db.history(projectId),
     status,
+    theme: db.get<'light' | 'dark'>('theme', 'light'),
+    codexTests: tests,
+    codexLimits: freshLimits(),
+    limitsIssue,
+    connecting: login?.id,
   }
 }
 function idle() {
   if (current) throw Error('请先结束当前任务')
+  if (login) throw Error('请先完成或取消连接操作')
 }
 function selectProject(value: string) {
   if (!projects.some((p) => p.id === value)) throw Error('项目不存在')
@@ -132,20 +173,127 @@ async function secret(keyId: string) {
   if (!encrypted) return
   return host.decrypt(encrypted)
 }
-async function checkModel(p: Profile) {
+async function checkModel(p: Profile, finishing = false) {
+  if (!finishing && login?.id === p.id) return
+  const request = Symbol()
+  checks.set(p.id, request)
   const [, billing, fmt, url] = services[p.provider]
+  let result: string
   try {
     if (billing === 'local') {
       const items = await listLocal(fetch, p.localPort)
-      status[p.id] = items.some((m) => m === p.model || m === p.model + ':latest')
+      result = items.some((m) => m === p.model || m === p.model + ':latest')
         ? localReady
         : 'Ollama 未列出此本地模型'
-    } else if (!url && fmt !== 'chat') status[p.id] = await detect(p)
-    else status[p.id] = db.key(p.id) ? '密钥已加密 · 未发起请求' : '未配置密钥'
+    } else if (!url && fmt !== 'chat') result = await detect(p, host.home)
+    else result = db.key(p.id) ? '密钥已加密 · 未发起请求' : '未配置密钥'
   } catch (e) {
-    status[p.id] = e instanceof Error ? e.message : '无法检测'
+    result = e instanceof Error ? e.message : '无法检测'
   }
+  if (checks.get(p.id) !== request || !profiles.includes(p)) return
+  checks.delete(p.id)
+  status[p.id] = result
+  if (result !== codexReady) forgetConnection(p.id)
   notify()
+}
+
+// Login and a real one-call test always use the same CLI, identity and environment
+// as team calls. A connection check never sends project files or memory.
+function connect(p: Profile, kind: 'login' | 'separate' | 'test' | 'limits') {
+  idle()
+  if (kind !== 'login' && p.provider !== 'codex') throw Error('此操作仅支持 Codex')
+  if ((kind === 'test' || kind === 'limits') && (status[p.id] !== codexReady || !p.enabled))
+    throw Error('请先检查 ChatGPT 登录')
+  if (kind === 'login' && p.provider === 'codex' && status[p.id] !== codexSignIn)
+    throw Error('请检查当前登录方式。保留已有账号时，请使用独立登录。')
+  const candidate = kind === 'separate' ? { ...p, separateLogin: true } : p
+  const exe = binary(services[p.provider][2], p.binary)
+  const env = codexEnvironment(candidate, environment(host.proxy), host.home)
+  const controller = new AbortController()
+  const signal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(kind === 'test' ? 90000 : kind === 'limits' ? 45000 : 240000),
+  ])
+  login = { id: p.id, controller }
+  checks.delete(p.id)
+  if (kind === 'limits') {
+    delete limits[p.id]
+    delete limitsIssue[p.id]
+  } else if (kind === 'test') delete tests[p.id]
+  else forgetConnection(p.id)
+  status[p.id] = kind === 'test' ? checkingCodex : kind === 'limits' ? '正在查询官方额度' : authPending
+  notify()
+  void perform().catch(() => host.failure())
+  async function perform() {
+    let failure: string | undefined
+    try {
+      if (kind === 'limits') {
+        const current = await readCodexLimits(exe, env, signal)
+        signal.throwIfAborted()
+        limits[p.id] = current
+      } else if (kind === 'test') {
+        const invoke = providers(async () => undefined, undefined, host.proxy, host.home)
+        const receipt = await invoke(p, codexTestPrompt, signal)
+        if (receipt.text.trim() !== 'OMNITEAM_OK') throw Error('CLI 有回复，但校验内容不符')
+        tests[p.id] = { ok: true, at: Date.now(), input: receipt.input, output: receipt.output }
+        if (stats[p.id]) {
+          stats[p.id].blockedUntil = 0
+          stats[p.id].streak = 0
+          db.put('stats', stats)
+        }
+      } else {
+        if (p.provider === 'codex') {
+          const existing = await detect(candidate, host.home)
+          signal.throwIfAborted()
+          // Never overwrite a separate CLI account that is already signed in.
+          if (existing !== codexReady && existing !== codexSignIn) throw Error(existing)
+          if (existing === codexSignIn) {
+            const res = await command(exe, ['login'], tmpdir(), env, signal)
+            if (res.code !== 0) throw Error('官方登录未完成，请确认浏览器已打开并重试')
+          }
+          const confirmed = await detect(candidate, host.home)
+          signal.throwIfAborted()
+          if (confirmed !== codexReady) throw Error(confirmed)
+          if (kind === 'separate') {
+            profiles = profiles.map((x) => (x.id === p.id ? candidate : x))
+            delete stats[p.id]
+            db.atomic(() => {
+              db.put('profiles', profiles)
+              db.put('stats', stats)
+            })
+          }
+        } else {
+          const result = await command(exe, ['auth', 'login'], tmpdir(), env, signal)
+          if (result.code !== 0) throw Error('官方登录未完成')
+        }
+      }
+    } catch (e) {
+      if (e instanceof CodexSetupError) {
+        failure = e.status
+        forgetConnection(p.id)
+      }
+      if (!controller.signal.aborted) {
+        const issue = signal.aborted
+          ? '连接操作超时，请检查网络'
+          : e instanceof Error
+            ? e.message
+            : '连接检查失败'
+        if (kind === 'limits') limitsIssue[p.id] = issue
+        else tests[p.id] = { ok: false, at: Date.now(), issue }
+      }
+    } finally {
+      const currentProfile = profiles.find((x) => x.id === p.id)
+      const recent = tests[p.id]
+      if (currentProfile) {
+        if (failure) status[p.id] = failure
+        else await checkModel(currentProfile, true)
+        if (profiles.includes(currentProfile) && recent && !recent.ok) tests[p.id] = recent
+      }
+      login = undefined
+      notify()
+      host.finished()
+    }
+  }
 }
 async function putModel(data: unknown) {
   const { profile: p, key } = z
@@ -163,7 +311,8 @@ async function putModel(data: unknown) {
     (p.provider !== old.provider ||
       p.endpoint !== old.endpoint ||
       p.binary !== old.binary ||
-      p.localPort !== old.localPort)
+      p.localPort !== old.localPort ||
+      !!p.separateLogin !== !!old.separateLogin)
   if (billing === 'api' && !key && (changed || !db.key(p.id))) throw Error('请为此目标重新输入 API Key')
   let encrypted: Buffer | undefined
   if (key && billing === 'api') {
@@ -178,6 +327,7 @@ async function putModel(data: unknown) {
     db.put('stats', stats)
   })
   delete status[p.id]
+  forgetConnection(p.id)
   void checkModel(p)
 }
 function launch(data: unknown) {
@@ -196,6 +346,11 @@ function launch(data: unknown) {
     })
     .parse(data)
   if (projectId !== id) throw Error('项目已经切换')
+  if (spec.reference) {
+    const parent = db.run(spec.reference.runId)
+    if (!parent || parent.projectId !== id || referenceFrom(parent)?.text !== spec.reference.text)
+      throw Error('引用的交付结果已不可用，请移除引用或重新选择')
+  }
   const enabled = profiles.filter(
     (p) =>
       models.includes(p.id) &&
@@ -207,6 +362,7 @@ function launch(data: unknown) {
   if (enabled.some((p) => p.provider === 'zcode' || p.provider === 'kimiCode') && !consent)
     throw Error('请先确认本地 CLI 的登录方式与扩展权限')
   if (!enabled.length) throw Error('请选择可用模型')
+  const invoke = providers(secret, host.transport, host.proxy, host.home)
   const engine = new Engine({
     base,
     profiles: enabled,
@@ -215,7 +371,19 @@ function launch(data: unknown) {
     project: project(),
     spec,
     save,
-    invoke: providers(secret, host.transport, host.proxy),
+    invoke: async (p, ...args) => {
+      try {
+        return await invoke(p, ...args)
+      } catch (e) {
+        if (e instanceof CodexSetupError) {
+          checks.delete(p.id)
+          status[p.id] = e.status
+          forgetConnection(p.id)
+          notify()
+        }
+        throw e
+      }
+    },
   })
   current = engine
   activeId = engine.run.id
@@ -233,6 +401,9 @@ function launch(data: unknown) {
 }
 async function action(type: string, data: any) {
   switch (type) {
+    case 'appearance':
+      db.put('theme', z.enum(['light', 'dark']).parse(data))
+      break
     case 'widget':
     case 'main':
       widget = host.display(type, small, scale)
@@ -255,6 +426,17 @@ async function action(type: string, data: any) {
     case 'stop':
       current?.stop()
       break
+    case 'search': {
+      const query = z
+        .object({
+          project: id,
+          text: z.string().max(200),
+          filter: z.enum(['all', 'approval', 'done', 'failed']),
+        })
+        .parse(data)
+      if (query.project !== projectId) throw Error('项目已切换')
+      return db.history(projectId, query.text, query.filter)
+    }
     case 'files':
       return inventory(project().root)
     case 'start':
@@ -329,6 +511,8 @@ async function action(type: string, data: any) {
       await putModel(data)
       break
     case 'check': {
+      idle()
+      forgetConnection(id.parse(data))
       const p = profiles.find((p) => p.id === data)
       if (p) await checkModel(p)
       break
@@ -340,6 +524,8 @@ async function action(type: string, data: any) {
       profiles = profiles.filter((p) => p.id !== key)
       delete stats[key]
       delete status[key]
+      forgetConnection(key)
+      checks.delete(key)
       db.atomic(() => {
         db.put('profiles', profiles)
         db.put('stats', stats)
@@ -371,27 +557,35 @@ async function action(type: string, data: any) {
     }
     case 'local':
       return listLocal(fetch, portNumber.optional().parse(data))
+    case 'cancelConnect': {
+      if (login?.id === data) login?.controller.abort()
+      break
+    }
+    case 'codexLimits':
+    case 'testCodex':
+    case 'separateLogin':
     case 'login': {
       idle()
+      const key =
+        type === 'login' || type === 'codexLimits'
+          ? id.parse(data)
+          : z.object({ id, consent: z.literal(true) }).parse(data).id
       const p = profiles.find(
-        (p) => p.id === data && (p.provider === 'codex' || p.provider === 'claudePlan'),
+        (p) => p.id === key && (p.provider === 'codex' || p.provider === 'claudePlan'),
       )
-      if (!p || login) throw Error('官方登录不可用或正在进行')
-      const exe = binary(services[p.provider][2], p.binary)
-      login = new AbortController()
-      status[p.id] = '等待官方浏览器登录'
-      void command(
-        exe,
-        p.provider === 'claudePlan' ? ['auth', 'login'] : ['login'],
-        tmpdir(),
-        environment(host.proxy),
-        AbortSignal.any([login.signal, AbortSignal.timeout(180000)]),
+      if (!p) throw Error('找不到连接')
+      if (type === 'separateLogin' && (p.separateLogin || !needsSeparateLogin(status[p.id])))
+        throw Error('当前连接无需修复')
+      connect(
+        p,
+        type === 'testCodex'
+          ? 'test'
+          : type === 'codexLimits'
+            ? 'limits'
+            : type === 'separateLogin'
+              ? 'separate'
+              : 'login',
       )
-        .catch(() => {})
-        .finally(() => {
-          login = undefined
-          void checkModel(p)
-        })
       break
     }
     default:
@@ -402,6 +596,10 @@ async function action(type: string, data: any) {
 
 export function initService(platform: Platform) {
   host = platform
+  checks.clear()
+  status = {}
+  for (const cache of [limits, limitsIssue, tests])
+    for (const key of Object.keys(cache)) delete cache[key]
   const home = host.home
   mkdirSync(home, { recursive: true })
   base = join(home, 'workspaces')
@@ -426,9 +624,9 @@ export function widgetClosed() {
   notify()
 }
 export function shutdown() {
-  login?.abort()
+  login?.controller.abort()
   current?.stop()
-  return !!current
+  return !!current || !!login
 }
 export function closeDatabase() {
   db?.close()

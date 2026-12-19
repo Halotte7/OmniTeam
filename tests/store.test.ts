@@ -36,6 +36,32 @@ test('SQLite recovers active runs without replay and keeps approvals separate', 
   assert.equal(s.run('a')?.stage, 'interrupted')
   assert.equal(s.run('b')?.stage, 'approval')
   assert.equal(s.history('p')[0].spec.goal, '中文')
+  s.saveRun({
+    ...r,
+    id: 'other',
+    stage: 'done',
+    projectId: 'another',
+    result: 'No shared project',
+    created: 2,
+  })
+  s.saveRun({
+    ...r,
+    id: 'b',
+    stage: 'approval',
+    result: 'Specific Delivery',
+    spec: { ...r.spec, reference: { runId: 'x', text: 'Private link' } },
+  })
+  assert.deepEqual(
+    s.history('p', 'DELIVERY', 'approval').map((x) => x.id),
+    ['b'],
+  )
+  assert.equal(s.history('p', 'shared project').length, 0)
+  assert.equal(s.history('p', '%').length, 0)
+  assert.deepEqual(
+    s.history('p', '', 'failed').map((x) => x.id),
+    ['a'],
+  )
+  assert.deepEqual(s.history('p', '中文')[0].spec, { goal: '中文' })
   s.removeRun('a')
   s.setKey('k')
   assert.deepEqual(s.keys(), [])

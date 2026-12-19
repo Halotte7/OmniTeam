@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, readdirSync, realpathSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -11,7 +11,61 @@ import {
   codexBins,
   claudePlanStatus,
 } from '../src/providers/cli'
-import { defaultProfile, claudeReady } from '../src/shared'
+import {
+  defaultProfile,
+  claudeReady,
+  codexRestricted,
+  codexReady,
+  codexBlocked,
+  codexSignIn,
+  codexApi,
+  codexUnknown,
+  available,
+} from '../src/shared'
+import { classifyCodexLogin, codexEnvironment, deniedAtStartup } from '../src/providers/codex'
+
+test('Codex login refuses a blocked home, an API key and unverified status', () => {
+  const read = (stderr: string, code: number | null = 0) =>
+    classifyCodexLogin({ code, stderr, stdout: '' })
+  const warning =
+    'WARNING: proceeding, even though we could not create PATH aliases: 拒绝访问。 (os error 5)'
+  const success = 'Logged in using ChatGPT'
+  assert.equal(read(success), codexReady)
+  assert.equal(read(success, null), codexUnknown)
+  assert.equal(read('Logged in using an API key - hidden'), codexApi)
+  assert.equal(read('Not logged in', 1), codexSignIn)
+  assert.equal(read(warning + '\r\n' + success), codexRestricted)
+  assert.equal(read(warning + '\nNot logged in', 1), codexBlocked)
+  assert.equal(
+    read('WARNING: failed to clean up stale arg0 temp dirs: os error 5\n' + success),
+    codexReady,
+  )
+  assert.equal(available(defaultProfile('id'), codexRestricted), false)
+  assert.equal(
+    deniedAtStartup('Error: failed to initialize in-process app-server client: Access is denied.'),
+    true,
+  )
+  assert.equal(deniedAtStartup('Unrelated access is denied'), false)
+})
+test('Private Codex login stays in app data without copying credentials or changing user environment', (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni-account-')))
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 2 }))
+  const e = { CODEX_HOME: 'user-cli', PATH: 'local' }
+  const p = defaultProfile('id')
+  assert.equal(codexEnvironment(p, e, root), e)
+  const isolated = { ...p, separateLogin: true }
+  const fresh = codexEnvironment(isolated, e, root)
+  assert.equal(fresh.CODEX_HOME, join(root, '.codex-cli'))
+  assert.equal(e.CODEX_HOME, 'user-cli')
+  assert.deepEqual(readdirSync(fresh.CODEX_HOME!), [])
+  assert.throws(() => codexEnvironment(isolated, e))
+  assert.equal(codexEnvironment({ ...isolated, provider: 'claudePlan' }, e, root), e)
+  rmSync(fresh.CODEX_HOME!, { recursive: true })
+  const outside = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni-other-')))
+  t.after(() => rmSync(outside, { recursive: true, force: true, maxRetries: 2 }))
+  symlinkSync(outside, fresh.CODEX_HOME!, process.platform === 'win32' ? 'junction' : 'dir')
+  assert.throws(() => codexEnvironment(isolated, e, root), /普通目录/)
+})
 test('CLI argument policy keeps keys out, disables tools and never enables unattended writes', () => {
   const p = defaultProfile('p')
   const { args, stdin } = invocation(p, 'PROMPT', '')

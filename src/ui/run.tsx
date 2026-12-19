@@ -8,6 +8,7 @@ import {
   ChevronUp,
   ExternalLink,
   FileCode2,
+  CornerDownRight,
   FolderGit2,
   FolderOpen,
   GitBranch,
@@ -19,12 +20,24 @@ import {
   X,
 } from 'lucide-react'
 import { live, stageNames, type Run, type Snapshot, type Change } from '../shared'
+import { WorkPlan, Elapsed, stateName } from './activity'
+import { RunQuota } from './quota'
 import { totals } from '../core/router'
 import { act, Avatar, Controls, Copy, formatTime, member, Modal, Pill, progress, usd } from './common'
 const count = (n: number) => n.toLocaleString('en-US')
-const stateName = { queued: '等待', running: '执行中', done: '完成', failed: '失败', stopped: '停止' }
 function members(r: Run) {
-  const result = [
+  const done = r.events.filter((e) => e.charge?.sequence).map((e) => e.charge!.sequence)
+  const pending = live(r.stage)
+    ? r.events.filter((e) => e.route && !done.includes(e.route.sequence))
+    : []
+  type Activity = {
+    id: string
+    job?: string
+    desc: string
+    state: keyof typeof stateName
+    model?: string
+  }
+  const result: Activity[] = [
     {
       id: 'leader',
       desc: r.stage === 'revising' ? '修订提案' : '任务规划',
@@ -35,7 +48,7 @@ function members(r: Run) {
             ? 'done'
             : 'stopped',
     },
-    ...r.jobs.map((j) => ({ id: j.role, desc: j.task, state: j.state })),
+    ...r.jobs.map((j) => ({ id: j.role, job: j.id, desc: j.task, model: j.model, state: j.state })),
     {
       id: 'reviewer',
       desc: '交叉审核',
@@ -47,15 +60,28 @@ function members(r: Run) {
             : 'queued',
     },
   ]
+  for (const e of pending) {
+    if (!result.some((w) => w.id === e.to && w.job === e.job))
+      result.splice(-1, 0, {
+        id: e.to,
+        job: e.job,
+        desc: e.job ? '回答同事问题' : '提案协商',
+        state: 'running',
+        model: e.route!.model,
+      })
+  }
   return result.map((w) => {
-    const last = r.events.findLast((e) => e.to === w.id && e.kind === 'route')
-    const model = last?.text.split(' · ').at(-1)
-    return {
-      ...w,
-      model,
-      name: member(r, w.id),
-      state: (!live(r.stage) && w.state !== 'done' ? 'stopped' : w.state) as keyof typeof stateName,
-    }
+    const last = r.events.findLast((e) => e.to === w.id && e.kind === 'route' && e.job === w.job)
+    const model = last?.route?.model || w.model || last?.text.split(' · ').at(-1)
+    const name =
+      member(r, w.id) + (w.job && result.filter((a) => a.id === w.id).length > 1 ? ' · ' + w.job : '')
+    const busy = pending.some((e) => e.to === w.id && w.job === e.job)
+    const state = busy
+      ? 'running'
+      : !live(r.stage) && w.state !== 'done' && w.state !== 'failed'
+        ? 'stopped'
+        : w.state
+    return { ...w, model, name, state }
   })
 }
 function Meter({ r }: { r: Run }) {
@@ -140,7 +166,9 @@ export function Monitor({ s }: { s: Snapshot }) {
               <div className="row">
                 <Pill run={r} />
                 <small>
-                  {progress(r).complete} / {r.jobs.length} 个子任务
+                  {r.jobs.length
+                    ? progress(r).complete + ' / ' + r.jobs.length + ' 个子任务'
+                    : '尚未分配'}
                 </small>
               </div>
               <strong title={r.spec.goal}>{r.spec.goal}</strong>
@@ -172,7 +200,9 @@ export function Monitor({ s }: { s: Snapshot }) {
             </div>
             <Meter r={r} />
             <div className="row monitor-foot">
-              <small>{r.spec.localOnly ? '仅限本地' : '订阅额度未知'}</small>
+              <small>
+                <RunQuota s={s} r={r} compact />
+              </small>
               <div className="fill" />
               <Controls run={r} compact />
               <button className="primary" onClick={() => act('main')}>
@@ -224,17 +254,32 @@ function Delta({ c }: { c: Change }) {
     </div>
   )
 }
-function Transcript({ r }: { r: Run }) {
+function Transcript({ r, filter, select }: { r: Run; filter: string; select: (id: string) => void }) {
   const [all, set] = useState(false)
   const list = r.events.filter(
-    (e) => all || e.kind === 'message' || e.kind === 'issue' || e.kind === 'status',
+    (e) =>
+      (!filter || e.job === filter) &&
+      (all || e.kind === 'message' || e.kind === 'issue' || e.kind === 'status'),
   )
   return (
     <div className="transcript">
-      <label className="row">
-        <input type="checkbox" checked={all} onChange={() => set(!all)} />
-        显示路由和调用回执
-      </label>
+      <div className="row filters">
+        {r.jobs.length > 0 && (
+          <select aria-label="按子任务筛选" value={filter} onChange={(e) => select(e.target.value)}>
+            <option value="">全部交接</option>
+            {r.jobs.map((j) => (
+              <option key={j.id} value={j.id}>
+                {j.id} · {member(r, j.role)}
+              </option>
+            ))}
+          </select>
+        )}
+        <div className="fill" />
+        <label className="row">
+          <input type="checkbox" checked={all} onChange={() => set(!all)} />
+          显示路由和调用回执
+        </label>
+      </div>
       {list.map((e, i) => (
         <div className={'event ' + e.kind} key={i}>
           <Avatar id={e.from} size={30} />
@@ -243,6 +288,7 @@ function Transcript({ r }: { r: Run }) {
               <strong>{member(r, e.from)}</strong>
               <ArrowRight size={13} />
               <span>{member(r, e.to)}</span>
+              {e.job && <span className="job-id">{e.job}</span>}
               <time>{formatTime(e.at)}</time>
             </div>
             <p>
@@ -262,7 +308,7 @@ function Transcript({ r }: { r: Run }) {
     </div>
   )
 }
-function Usage({ r }: { r: Run }) {
+function Usage({ r, s }: { r: Run; s: Snapshot }) {
   const t = totals(r)
   return (
     <div className="usage">
@@ -270,8 +316,11 @@ function Usage({ r }: { r: Run }) {
         本轮调用 {r.calls} / {r.spec.calls}
       </h3>
       <p>
-        输入 {count(t.input)}，输出 {count(t.output)}。
-        {t.unknown ? '另有 ' + t.unknown + ' 次用量不全。' : ''}订阅额度未知。
+        {t.reported
+          ? '已报告输入 ' + count(t.input) + '，输出 ' + count(t.output) + '。'
+          : '尚无 Token 回执。'}
+        {t.unknown ? '另有 ' + t.unknown + ' 次用量不全。' : ''}
+        <RunQuota s={s} r={r} />。
       </p>
       <p>
         API 预算 {usd(r.spec.budget)}，已预留 {usd(r.reserved)}，估算 {usd(t.estimate)}
@@ -322,11 +371,26 @@ function Usage({ r }: { r: Run }) {
     </div>
   )
 }
-export function RunPage({ r, reuse }: { r: Run; reuse: () => void }) {
+export function RunPage({
+  s,
+  r,
+  reuse,
+  follow,
+}: {
+  s: Snapshot
+  r: Run
+  reuse: () => void
+  follow: () => void
+}) {
   const [view, set] = useState(
     r.stage === 'approval' ? '文件变更' : r.stage === 'done' ? '交付结果' : '交接记录',
   )
   const [modal, open] = useState('')
+  const [filter, select] = useState('')
+  const focus = (id: string) => {
+    select(id)
+    set('交接记录')
+  }
   const [saved, setSaved] = useState(false)
   useEffect(() => {
     if (r.stage === 'approval') set('文件变更')
@@ -340,12 +404,22 @@ export function RunPage({ r, reuse }: { r: Run; reuse: () => void }) {
           <div className="row">
             <Pill run={r} />
             <small>{new Date(r.created).toLocaleString('zh-CN', { hour12: false })}</small>
+            <Elapsed
+              start={r.created}
+              end={r.ended ?? (!live(r.stage) ? r.events.at(-1)?.at : undefined)}
+            />
             <div className="fill" />
             {controls}
             {!live(r.stage) && (
-              <button onClick={reuse}>
+              <button className="bare" disabled={!!s.connecting} onClick={reuse}>
                 <History />
                 复用任务
+              </button>
+            )}
+            {r.stage === 'done' && !!r.result.trim() && (
+              <button className="primary" disabled={!!s.connecting} onClick={follow}>
+                <CornerDownRight />
+                继续协作
               </button>
             )}
           </div>
@@ -358,15 +432,24 @@ export function RunPage({ r, reuse }: { r: Run; reuse: () => void }) {
           )}
         </div>
         <div className="row tabs">
-          {['交接记录', '文件变更', '交付结果', '用量'].map((v) => (
-            <button key={v} className={view === v ? 'active' : ''} onClick={() => set(v)}>
+          {['交接记录', '任务分工', '文件变更', '交付结果', '用量'].map((v) => (
+            <button
+              key={v}
+              className={view === v ? 'active' : ''}
+              aria-pressed={view === v}
+              onClick={() => {
+                if (v === '交接记录') select('')
+                set(v)
+              }}
+            >
               {v}
               {v === '文件变更' && ' ' + r.changes.length}
             </button>
           ))}
         </div>
-        <div className="runbody">
-          {view === '交接记录' && <Transcript r={r} />}
+        <div className="runbody" key={view}>
+          {view === '交接记录' && <Transcript r={r} filter={filter} select={select} />}
+          {view === '任务分工' && <WorkPlan r={r} select={focus} />}
           {view === '文件变更' && (
             <>
               {!r.changes.length && <p>暂无合并后的变更。</p>}
@@ -408,7 +491,7 @@ export function RunPage({ r, reuse }: { r: Run; reuse: () => void }) {
             ) : (
               <p>审核通过后，最终答复会显示在这里。</p>
             ))}
-          {view === '用量' && <Usage r={r} />}
+          {view === '用量' && <Usage r={r} s={s} />}
         </div>
         {r.stage === 'approval' && (
           <div className="approval row">
@@ -437,7 +520,13 @@ export function RunPage({ r, reuse }: { r: Run; reuse: () => void }) {
         <Progress r={r} />
         <div className="teammates">
           {members(r).map((m, i) => (
-            <div className="person" key={i}>
+            <button
+              className="person"
+              key={i}
+              title={m.desc}
+              disabled={!m.job}
+              onClick={() => m.job && focus(m.job)}
+            >
               <Avatar id={m.id} />
               <div className="fill">
                 <strong>{m.name}</strong>
@@ -445,17 +534,14 @@ export function RunPage({ r, reuse }: { r: Run; reuse: () => void }) {
                 {m.model && <small>{m.model}</small>}
               </div>
               <span className={m.state}>{stateName[m.state]}</span>
-            </div>
+            </button>
           ))}
         </div>
         <h3>资源用量</h3>
         <Meter r={r} />
         <p>
-          {r.spec.localOnly
-            ? '仅限本地，外部通道已关闭。'
-            : '订阅额度未知。' +
-              (r.spec.budget ? 'API 预算 ' + usd(r.spec.budget) : '未启用 API 预算') +
-              '。'}
+          <RunQuota s={s} r={r} /> ·{' '}
+          {r.spec.budget ? 'API 预算 ' + usd(r.spec.budget) : '未启用 API 预算'}
         </p>
         <div className="row">
           <GitBranch size={16} />

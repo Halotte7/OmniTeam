@@ -41,11 +41,23 @@ Windows uses a .NET Framework WinForms host, the installed WebView2 runtime, a b
 
 代码入口见 [engine.ts](../src/core/engine.ts)、[protocol.ts](../src/core/protocol.ts)、[shapes.ts](../src/core/shapes.ts)。Ollama 还接收 JSON Schema，所有输出都要经过相同的数据验证。
 
+## Codex execution and account data
+
+[The Codex adapter](../src/providers/codex.ts) classifies the result of `codex login status` before each execution. Only confirmed ChatGPT authentication is eligible. Startup permission warnings can occur alongside a successful sign-in. The app blocks that connection, keeps other authorized candidates available and offers a separate sign-in. This scope sets `CODEX_HOME` to a fixed application directory, with link checks. Only the official CLI opens its own login material. The app never copies tokens or modifies permissions.
+
+An explicit test sends a fixed text challenge through the same adapter and verifies the exact response. The [quota reader](../src/providers/limits.ts) uses the [official app server](https://developers.openai.com/codex/app-server/) over stdio. Its requests are restricted to initialization and reading rate limits. Only Codex usage percentages, window durations and reset timestamps reach the display. Results stay in memory and disappear at reset or after ten minutes. The monitor only gets snapshots associated with subscription receipts in the active task.
+
+## Task continuity
+
+The project index returns the stage, date and a short goal excerpt. Search checks goal and delivery text in the selected project and returns up to 100 matches. Follow-up requests carry the reviewed excerpt explicitly. The service checks the source ID, project, successful completion and exact text against SQLite before dispatch. The excerpt is stored with the new task. The prompt treats it as untrusted context. The monitor omits that field. Eligibility combines optional one-run specialist choices with role pins and model capabilities. The engine rejects an unavailable selection and keeps planning and review mandatory.
+
 ## Routing and accounting
 
 [router.ts](../src/core/router.ts) first removes disabled, excluded, cooling, over-budget, incorrectly pinned and capability-incompatible profiles. L1, L2 and L3 express light, balanced and complex work. The initial goal uses a length and keyword heuristic. Each planned job carries its own level. Reviewer requests target at least L2, arbitration and revision target L3.
 
 A score combines a smoothed success rate, a tier-distance penalty, an additional penalty for insufficient capability, a moving average of latency, the estimated cost and consecutive failures. Simple jobs penalize cost more heavily. A failed request raises the target by one level up to L3 and prefers a different authorized profile. If only a lower tier is eligible it can be selected, with the requested and actual tiers shown in the log. Two consecutive failures trigger a 60-second cooldown. A request gets at most three attempts. These heuristics are observable and tunable. They do not benchmark a model automatically.
+
+A sequence number matches each route to its receipt even when calls finish out of order. Job start and completion timestamps include elapsed waiting time. A failed connection setup blocks that profile for the rest of the run. A new run checks availability again.
 
 The per-run call cap includes planning, negotiation, review, retries and repairs. It ranges from 3 to 40. Every API attempt reserves the priced input byte length plus a 1,024-token allowance and 4,096 output tokens before dispatch. Concurrent jobs see each other's reservations. Accounting uses reported USD where available, then a price-based estimate, then the reservation if usage is missing. This is a local dispatch guard. Model overhead, hidden reasoning, cache discounts, vendor retries, external CLI settings and changing prices can differ from the estimate. The provider controls the final bill.
 
