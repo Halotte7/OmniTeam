@@ -1,6 +1,8 @@
 import { nativeWindow } from './native-window.mjs'
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 
 const dir = process.env.OMNI_VERIFY_DIR
@@ -9,6 +11,15 @@ const output = resolve('.cache', 'layout')
 await mkdir(output, { recursive: true })
 const button = (name) => page.getByRole('button', { name, exact: true })
 const issues = []
+// Signed-out workspaces offer setup actions instead of a dispatch button.
+// Supply only a local model list for the two dialogs that require a connection.
+const unexpected = []
+const catalog = createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/api/tags')
+    return res.end(JSON.stringify({ models: [{ name: 'layout-only' }] }))
+  unexpected.push(req.url)
+  res.writeHead(404).end()
+})
 const snap = async (name) => {
   await page.evaluate(() => document.fonts.ready)
   const info = await page.evaluate(() => {
@@ -83,6 +94,26 @@ try {
   await page.getByLabel('任务目标').fill('A'.repeat(5980))
   await size(320, 660)
   await snap('long-320')
+  if (!(await button('启动团队').isVisible())) {
+    const s = await page.evaluate(() => window.omni.state())
+    assert.equal(s.profiles.length, 1)
+    assert.equal(s.profiles[0].provider, 'codex')
+    assert.notEqual(s.status[s.profiles[0].id], 'ChatGPT 已登录')
+    catalog.listen(0, '127.0.0.1')
+    await once(catalog, 'listening')
+    await page.evaluate(async (localPort) => {
+      const [base] = (await window.omni.state()).profiles
+      await window.omni.act('model', {
+        profile: {
+          ...base,
+          id: crypto.randomUUID(),
+          provider: 'ollama',
+          model: 'layout-only',
+          localPort,
+        },
+      })
+    }, catalog.address().port)
+  }
   await button('启动团队').click()
   await snap('confirm-320')
   await button('关闭').click()
@@ -93,6 +124,12 @@ try {
   await snap('search-320')
   await button('关闭').click()
   assert.deepEqual(issues, [])
+  assert.deepEqual(unexpected, [])
+  assert.equal(await page.evaluate(async () => (await window.omni.state()).history.length), 0)
 } finally {
+  if (catalog.listening) {
+    catalog.close()
+    catalog.closeAllConnections()
+  }
   await app.close()
 }
