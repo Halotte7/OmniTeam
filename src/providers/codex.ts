@@ -4,6 +4,7 @@ import { ConnectionBlocked } from '../core/router'
 import {
   codexApi,
   codexBlocked,
+  codexHomeInvalid,
   codexReady,
   codexRestricted,
   codexSignIn,
@@ -45,6 +46,11 @@ export function classifyCodexLogin({ code, stdout, stderr }: CommandResult) {
   const signedIn = code === 0 && /^Logged in using ChatGPT\b/im.test(message)
   if (deniedAtStartup(message)) return signedIn ? codexRestricted : codexBlocked
   if (signedIn) return codexReady
+  if (
+    code !== 0 &&
+    /CODEX_HOME points to [^\r\n]+, but that path (?:does not exist|is not a directory)/i.test(message)
+  )
+    return codexHomeInvalid
   if (/not logged in|not authenticated|please (?:run .*login|log in)/i.test(message)) return codexSignIn
   if (permission.test(message) && code !== 0) return codexBlocked
   return codexUnknown
@@ -58,12 +64,14 @@ export class CodexSetupError extends ConnectionBlocked {
     separate = false,
   ) {
     super(
-      status === codexRestricted || status === codexBlocked
-        ? status +
+      status === codexHomeInvalid
+        ? status + '。请检查系统中的 CODEX_HOME，或在模型连接中选择独立登录。'
+        : status === codexRestricted || status === codexBlocked
+          ? status +
             (separate
               ? '。请确认应用数据目录可写后重新检测。'
               : '。请用默认目录安装后重新打开，或在模型连接中选择独立登录。')
-        : status,
+          : status,
     )
   }
 }

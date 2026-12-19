@@ -1,7 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync, realpathSync, statSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  realpathSync,
+  statSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, delimiter, isAbsolute, basename, extname } from 'node:path'
+import { join, delimiter, isAbsolute, basename, dirname, extname } from 'node:path'
 import {
   services,
   codexReady,
@@ -29,7 +37,7 @@ export function codexBins(prefix: string, arch: string = process.arch) {
 }
 export function binary(name: string, override = '') {
   if (!/^(codex|claude|kimi|zcode|git)$/.test(name)) throw Error('未知程序')
-  const names = win ? [name + '.exe', ...(name === 'zcode' ? ['zcode-windows-x64.exe'] : [])] : [name]
+  const names = win ? [...(name === 'zcode' ? ['zcode-windows-x64.exe'] : []), name + '.exe'] : [name]
   const dirs = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute)
   const candidates = override ? [override] : dirs.flatMap((dir) => names.map((n) => join(dir, n)))
   if (!override && win && name === 'codex') {
@@ -43,6 +51,7 @@ export function binary(name: string, override = '') {
       )
     if (APPDATA && isAbsolute(APPDATA)) candidates.push(...codexBins(join(APPDATA, 'npm')))
   }
+  let zcodeDesktop = false
   for (const path of candidates) {
     if (
       !isAbsolute(path) ||
@@ -53,8 +62,18 @@ export function binary(name: string, override = '') {
       continue
     const resolved = realpathSync(path)
     if (win && extname(resolved).toLowerCase() !== '.exe') continue
+    if (
+      win &&
+      name === 'zcode' &&
+      basename(resolved).toLowerCase() === 'zcode.exe' &&
+      existsSync(join(dirname(resolved), 'resources', 'glm', 'zcode.cjs'))
+    ) {
+      zcodeDesktop = true
+      continue
+    }
     return resolved
   }
+  if (zcodeDesktop) throw Error('请选择独立的 ZCode CLI，桌面版 ZCode.exe 无法直接执行任务')
   if (name === 'codex') throw new CodexSetupError(codexNotFound)
   throw Error('找不到 ' + name + ' 可执行文件，请安装官方 CLI 并配置 PATH 或选择程序')
 }
@@ -188,7 +207,17 @@ export async function detect(p: Profile, dataRoot?: string) {
   if (fmt === 'codex') return codexStatus(exe, undefined, codexEnvironment(p, environment(), dataRoot))
   if (p.provider === 'claudePlan') return checkClaude(exe)
   const r = await command(exe, ['--version'], tmpdir(), environment(), AbortSignal.timeout(10000))
-  if (r.code) throw Error('无法获取版本')
+  if (r.code !== 0) throw Error('无法获取版本')
+  if (fmt === 'zcode') {
+    const help = await command(exe, ['--help'], tmpdir(), environment(), AbortSignal.timeout(10000))
+    if (
+      help.code !== 0 ||
+      !['--prompt', '--mode', '--disallowed-tools', '--workflow-mode', '--json'].every((arg) =>
+        help.stdout.includes(arg),
+      )
+    )
+      throw Error('请检查独立 ZCode CLI 是否支持工具限制与 JSON 输出')
+  }
   return (
     '已安装 ' +
     (r.stdout.match(/\d+\.\d+\.\d+/)?.[0] ?? '') +
@@ -196,8 +225,35 @@ export async function detect(p: Profile, dataRoot?: string) {
     (fmt === 'claude' ? '需独立 API Key' : '登录及额度未知')
   )
 }
-const blockedTools =
-  'Read Write Edit MultiEdit Bash Shell Glob Grep WebFetch WebSearch Agent Task AskUserQuestion EnterPlanMode ExitPlanMode NotebookEdit Skill'
+const blockedTools = [
+  'Read Write Edit MultiEdit Bash Shell Glob Grep WebFetch WebSearch NotebookEdit Skill',
+  'Agent Task AskUserQuestion EnterPlanMode ExitPlanMode SendMessage TaskOutput TaskStop',
+  'TodoRead TodoWrite ListSessions ReadSession CreateSession ForkSession SendToSession',
+  'WaitSessions InterruptSession RenameSession ListModels',
+].join(' ')
+
+// Only use this in the fresh, disposable task directory. Keep the official provider
+// configuration in place while confining session data and disabling project extensions.
+export function prepareZcode(dir: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const runtime = join(dir, 'runtime')
+  mkdirSync(runtime, { mode: 0o700 })
+  const config = {
+    features: { mcp: false, subagent: false, memory: false, skill: false },
+    memory: { use: false },
+    plugins: { enabled: false },
+    skills: { enabled: false },
+    hooks: { enabled: false },
+  }
+  writeFileSync(join(dir, '.env'), '', { flag: 'wx' })
+  writeFileSync(join(dir, 'zcode.json'), JSON.stringify(config), { flag: 'wx' })
+  return {
+    ...env,
+    ZCODE_STORAGE_DIR: runtime,
+    ZCODE_SESSION_DB_PATH: join(runtime, 'sessions.db'),
+    ZCODE_LOG_DIR: join(runtime, 'logs'),
+  }
+}
+
 export function invocation(p: Profile, prompt: string, dir: string, kimiStdin = false) {
   const fmt = services[p.provider][2]
   const m = p.model ? ['--model', p.model] : []
@@ -304,7 +360,7 @@ export function invocation(p: Profile, prompt: string, dir: string, kimiStdin = 
         'disabled',
         '--disallowed-tools',
         blockedTools,
-        '--no-browser-state',
+        // CLI 0.18 requires headless browsing for any browser-state flag. Leave both off.
         '--no-color',
         '--json',
         '--prompt',
@@ -342,6 +398,16 @@ export function readCli(p: Profile, stdout: string): Receipt {
         throw Error()
       text = fmt === 'claude' ? e.result : e.response
       usage = e.usage ?? {}
+      if (fmt === 'zcode' && usage.source != null) {
+        usage =
+          usage.source === 'provider'
+            ? {
+                input_tokens: usage.inputTokens ?? usage.input_tokens,
+                output_tokens: usage.outputTokens ?? usage.output_tokens,
+                cached_input_tokens: usage.cacheReadTokens ?? usage.cached_input_tokens,
+              }
+            : {}
+      }
       if (typeof e.model === 'string') model = e.model.slice(0, 100)
     }
     if (typeof text !== 'string' || !text.trim()) throw Error()
@@ -403,7 +469,8 @@ export async function callCli(
       kimiStdin = /(?:^|\s)--stdin(?:\s|$)/m.test(help.stdout)
     }
     const { args, stdin } = invocation(p, prompt, dir, kimiStdin)
-    const r = await command(exe, args, dir, env, signal, stdin)
+    const childEnv = fmt === 'zcode' ? prepareZcode(dir, env) : env
+    const r = await command(exe, args, dir, childEnv, signal, stdin)
     if (r.code !== 0) {
       if (fmt === 'codex' && deniedAtStartup(r.stderr))
         throw new CodexSetupError(codexRestricted, p.separateLogin)
