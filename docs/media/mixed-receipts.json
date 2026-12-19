@@ -1,0 +1,38 @@
+{
+  "host": "OmniTeam.exe",
+  "localModel": "qwen2.5:1.5b",
+  "mode": "local and ChatGPT",
+  "checks": {
+    "plannedRolesRespected": true,
+    "emptyBeforeApproval": true,
+    "exactApprovedBytes": true,
+    "reportMatchesPreview": true,
+    "goalAndFilenameExcluded": true
+  },
+  "calls": [
+    {
+      "role": "leader",
+      "via": "local",
+      "ok": true,
+      "input": 381,
+      "output": 111,
+      "ms": 6188
+    },
+    {
+      "role": "developer",
+      "via": "local",
+      "ok": true,
+      "input": 379,
+      "output": 63,
+      "ms": 3202
+    },
+    {
+      "role": "reviewer",
+      "via": "subscription",
+      "ok": true,
+      "input": 13465,
+      "output": 118,
+      "ms": 10504
+    }
+  ]
+}

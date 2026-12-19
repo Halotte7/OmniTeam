@@ -1,0 +1,38 @@
+{
+  "host": "OmniTeam.exe",
+  "localModel": "qwen2.5:1.5b",
+  "mode": "local only",
+  "checks": {
+    "plannedRolesRespected": true,
+    "emptyBeforeApproval": true,
+    "exactApprovedBytes": true,
+    "reportMatchesPreview": true,
+    "goalAndFilenameExcluded": true
+  },
+  "calls": [
+    {
+      "role": "leader",
+      "via": "local",
+      "ok": true,
+      "input": 381,
+      "output": 119,
+      "ms": 3947
+    },
+    {
+      "role": "developer",
+      "via": "local",
+      "ok": true,
+      "input": 387,
+      "output": 51,
+      "ms": 2288
+    },
+    {
+      "role": "reviewer",
+      "via": "local",
+      "ok": true,
+      "input": 445,
+      "output": 76,
+      "ms": 3984
+    }
+  ]
+}
