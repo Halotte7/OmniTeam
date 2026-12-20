@@ -163,7 +163,9 @@ export function previewReport(run: Run, scope: ReportScope): ReportPreview {
         const index =
           e.sourceCall == null ? -1 : calls.findIndex((c) => c.route?.sequence === e.sourceCall)
         const markers = [member(e.from) + ' → ' + member(e.to)]
+        if (e.round) markers.push('第' + e.round + '轮')
         if (e.exchange) markers.push(exchanges[e.exchange])
+        if (e.replyTo) markers.push('回应 #' + e.replyTo)
         if (index >= 0) markers.push('调用 #' + (index + 1))
         lines.push(markers.join('　'))
         quoted(e.text)

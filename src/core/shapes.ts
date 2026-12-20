@@ -17,7 +17,7 @@ const array = (items: Shape, maxItems: number, minItems = 0) => ({
   maxItems,
 })
 const identifiers = ['a', 'b', 'c', 'd', 'e', 'f']
-export function planShape(roles: Role[], max: number) {
+export function planShape(roles: Role[], max: number, separateOutputs = false) {
   const id = { type: 'string', enum: identifiers.slice(0, max) }
   return obj({
     strategy: text,
@@ -28,13 +28,33 @@ export function planShape(roles: Role[], max: number) {
         task: text,
         deps: array(id, max),
         level: { type: 'integer', enum: [1, 2, 3] },
+        ...(separateOutputs ? { writesFiles: { type: 'boolean' } } : {}),
       }),
       max,
       1,
     ),
   })
 }
-export function draftShape(allowFiles: boolean, peers?: string[]) {
+export function draftShape(allowFiles: boolean, peers?: string[], target?: string) {
+  if (allowFiles && target) {
+    const final = obj({
+      message: text,
+      files: array(obj({ path: { const: target }, content: { type: 'string', minLength: 1 } }), 1, 1),
+    })
+    // Keep genuine consultation possible. A question has no file, and a
+    // complete answer has exactly one. This hint is used by Ollama only.
+    if (!peers?.length) return final
+    return {
+      anyOf: [
+        final,
+        obj({
+          message: text,
+          files: { const: [] },
+          ask: obj({ to: { type: 'string', enum: peers }, question: text }),
+        }),
+      ],
+    }
+  }
   const fields: Record<string, Shape> = {
     message: text,
     files: allowFiles ? array(obj({ path: text, content: text }), 10) : { const: [] },
