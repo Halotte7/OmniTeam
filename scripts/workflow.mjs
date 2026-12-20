@@ -114,6 +114,14 @@ try {
     localPort: server.address().port,
   })
   await waitState(page, (s) => s.status[model] === '本地模型可用')
+  await page.getByRole('button', { name: /核对争议/ }).click()
+  await click('启动团队')
+  await dialog.getByText(/本机核验 · meter\.txt 最多 100 个非空白字符/).waitFor()
+  await sizes('template')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(prompts.length, 0)
+  assert.equal((await state()).history.length, 0)
   await click('项目记忆')
   await page.getByRole('textbox', { name: s.projects[0].name }).fill('仅在本机保留的背景')
   await click('保存记忆')
@@ -147,7 +155,9 @@ try {
   assert.equal(await dialog.getByLabel(/未校验/).isChecked(), false)
   await click('全选')
   assert.equal(await dialog.getByLabel(/未校验/).isChecked(), true)
-  await click('恢复默认')
+  await click('智能匹配')
+  assert.match(await dialog.innerText(), /单位/)
+  assert.equal(await dialog.getByLabel(/kWh/).isChecked(), true)
   assert.equal(await dialog.getByLabel(/未校验/).isChecked(), false)
   await click('清空')
   await dialog.getByLabel(/kWh/).check()
@@ -158,6 +168,8 @@ try {
   await click('全自主')
   await click('完成')
   await click('调整本轮团队')
+  assert.equal(await dialog.getByLabel('自主协商轮数').inputValue(), '3')
+  await dialog.getByLabel('自主协商轮数').selectOption('2')
   await click('指定范围')
   for (const row of await page.locator('.rolechoices label').all()) {
     const box = row.locator('input')
@@ -185,6 +197,8 @@ try {
   const stopped = (await state()).run
   assert.equal(stopped.recovery.saved, 2)
   assert.equal(stopped.spec.includeAll, true)
+  assert.equal(stopped.spec.dialogueRounds, 2)
+  assert.equal(stopped.spec.smartMemory, false)
   assert.equal(stopped.spec.timeoutMinutes, 10)
   await click('从断点继续')
   await dialog.locator('.review-saved summary').click()
@@ -294,7 +308,7 @@ try {
   await click('用量')
   assert.match(await page.locator('.callstats').innerText(), /5 \/ 5/)
   console.log(
-    'OK 22 views, bound call extension, three memory scopes, edit/archive/restore, actual stop, confirmed incremental recovery, manual write, suggestion provenance',
+    'OK 25 views, template limits visible and no dispatch on cancel, bound call extension, three memory scopes, edit/archive/restore, actual stop, confirmed incremental recovery, manual write, suggestion provenance',
   )
 } finally {
   await app.close()
