@@ -276,8 +276,9 @@ namespace OmniTeam {
                 var panel=new Surface(this,true);
                 widget=panel;
                 panel.FormClosed+=delegate{
-                    if(!closing){
+                    if(panel.Left!=-12000 || panel.Top!=-12000)
                         try{File.WriteAllText(posFile,panel.Left+","+panel.Top);}catch{}
+                    if(!closing){
                         widget=null;widgetWanted=false;
                         Send(new {cmd="closed"});
                     }
@@ -300,6 +301,13 @@ namespace OmniTeam {
                     x=int.Parse(pos[0]);y=int.Parse(pos[1]);
                     area=Screen.FromPoint(new Point(x,y)).WorkingArea;
                 }catch{}
+            }
+            // Keep every control reachable on a small display at high Windows DPI.
+            double fit=Math.Min(1.0,Math.Min((double)area.Width/width,(double)area.Height/height));
+            if(fit<1.0){
+                scale*=fit;
+                width=(int)Math.Floor(width*fit);
+                height=(int)Math.Floor(height*fit);
             }
             current.SetBounds(Math.Max(area.Left,Math.Min(x,area.Right-width)),Math.Max(area.Top,Math.Min(y,area.Bottom-height)),width,height);
             current.View.ZoomFactor=scale;
