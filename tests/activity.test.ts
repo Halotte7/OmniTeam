@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { exchangesFor, teamActivity, pendingCalls } from '../src/core/activity'
+import {
+  exchangesFor,
+  teamActivity,
+  pendingCalls,
+  openQuestions,
+  handoffs,
+  relatedMessage,
+} from '../src/core/activity'
 import { defaults, type Message, type Run } from '../src/shared'
 
 const partial: Pick<Run, 'events' | 'jobs' | 'roles' | 'stage'> = {
@@ -128,4 +135,52 @@ test('a missing receipt from an earlier attempt is never shown as a running mode
   r.stage = 'interrupted'
   r.events.push(route(3, 'designer', 'a', 'answer'))
   assert.ok(teamActivity(r).every((m) => m.inFlight === 0))
+})
+
+test('nested consultation and handoff are attributed to real recipients even across a parked interval', () => {
+  const r = structuredClone(partial) as Run
+  r.jobs[1].role = 'designer'
+  const message = (
+    from: string,
+    to: string,
+    exchange: Message['exchange'],
+    sourceCall: number,
+    replyTo?: number,
+  ): Message => ({
+    from,
+    to,
+    exchange,
+    kind: 'message',
+    job: 'a',
+    at: sourceCall,
+    text: 'Q' + sourceCall,
+    sourceCall,
+    replyTo,
+  })
+  const ask = message('developer', 'analyst', 'question', 1)
+  const check = message('analyst', 'researcher', 'question', 2, 1)
+  r.events.push(ask, check)
+  const status = (id: string) => teamActivity(r).find((m) => m.id === id)!
+  assert.equal(status('developer').operation, '等待 Analyst')
+  assert.equal(status('analyst').operation, '等待 Researcher')
+  assert.equal(status('researcher').state, 'queued')
+  assert.equal(openQuestions(r).length, 2)
+  assert.equal(relatedMessage(r, check)?.index, 0)
+  r.stage = 'shelved'
+  assert.equal(status('analyst').state, 'saved')
+  r.stage = 'working'
+  r.events.push(message('researcher', 'analyst', 'answer', 3, 2))
+  assert.deepEqual(openQuestions(r), [ask])
+  assert.equal(status('developer').operation, '等待 Analyst')
+  assert.match(status('analyst').description, /答复 Developer/)
+  const response = message('analyst', 'developer', 'answer', 4, 1)
+  r.events.push(response)
+  assert.equal(openQuestions(r).length, 0)
+  assert.equal(relatedMessage(r, response)?.index, 0)
+  assert.equal(handoffs(r, 'b').length, 0)
+  const e = message('developer', 'researcher,designer', 'handoff', 5, 4)
+  r.events.push(e)
+  assert.deepEqual(handoffs(r, 'b'), [{ e, index: 4 }])
+  assert.equal(handoffs(r, 'a').length, 5)
+  assert.equal(handoffs(r, 'none').length, 0)
 })
