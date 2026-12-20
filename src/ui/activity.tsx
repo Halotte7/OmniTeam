@@ -8,9 +8,21 @@ import { stateName } from '../core/activity'
 function elapsed(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   if (seconds < 60) return seconds + ' 秒'
+  if (seconds >= 3600)
+    return Math.floor(seconds / 3600) + ' 小时 ' + Math.floor((seconds % 3600) / 60) + ' 分'
   return Math.floor(seconds / 60) + ' 分 ' + String(seconds % 60).padStart(2, '0') + ' 秒'
 }
-export function Elapsed({ start, end, short }: { start: number; end?: number; short?: boolean }) {
+export function Elapsed({
+  start,
+  end,
+  short,
+  active,
+}: {
+  start: number
+  end?: number
+  short?: boolean
+  active?: boolean
+}) {
   const [now, tick] = useState(Date.now)
   useEffect(() => {
     if (end != null) return
@@ -25,7 +37,10 @@ export function Elapsed({ start, end, short }: { start: number; end?: number; sh
       </time>
     )
   return (
-    <time className="runtime" title="实际经过时间，包含暂停">
+    <time
+      className="runtime"
+      title={active ? '累计运行时间，排除已暂存、离线和空闲暂停的时间' : '实际经过时间，包含暂停'}
+    >
       <Clock3 size={13} />
       {elapsed((end ?? now) - start)}
     </time>

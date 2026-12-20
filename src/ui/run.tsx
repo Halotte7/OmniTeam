@@ -134,8 +134,15 @@ export function RunPage({
             <Pill run={r} />
             <small>{new Date(r.created).toLocaleString('zh-CN', { hour12: false })}</small>
             <Elapsed
-              start={r.created}
-              end={r.ended ?? (!live(r.stage) ? r.events.at(-1)?.at : undefined)}
+              start={r.timing ? r.timing.at - r.timing.elapsed : r.created}
+              end={
+                r.timing
+                  ? r.timing.running
+                    ? undefined
+                    : r.timing.at
+                  : (r.ended ?? (!live(r.stage) ? r.events.at(-1)?.at : undefined))
+              }
+              active={!!r.timing}
             />
             <div className="fill" />
             {controls}
@@ -153,6 +160,7 @@ export function RunPage({
             )}
           </div>
           <TaskHeading goal={r.spec.goal} show={() => open('goal')} />
+          {r.shelving && <p>已停止派发，正在保存最后几份答复。显示「已暂存」后即可关闭。</p>}
           {r.paused && <p>暂停派发中。在途请求仍可能产生用量，恢复后继续。</p>}
           {r.error && (
             <div className="notice">
@@ -186,6 +194,10 @@ export function RunPage({
               filter={filter}
               select={focus}
               target={target}
+              link={(event) => {
+                select('')
+                mark({ id: 'linked-' + event, runId: r.id, event })
+              }}
               receipt={(sequence, event) => {
                 inspect({ sequence, event })
                 set('用量')

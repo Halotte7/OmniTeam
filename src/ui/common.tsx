@@ -8,10 +8,12 @@ import {
   Compass,
   Feather,
   Pause,
+  Archive,
   Play,
   ScanSearch,
   ShieldCheck,
   Square,
+  UserRound,
   X,
 } from 'lucide-react'
 import { live, stageNames, type Run, type Snapshot } from '../shared'
@@ -25,6 +27,7 @@ export const icons: Record<string, typeof Aperture> = {
   developer: CodeXml,
   researcher: ScanSearch,
   team: BookOpen,
+  user: UserRound,
 }
 export function Avatar({ id, size = 32 }: { id: string; size?: number }) {
   const Icon = icons[id] || Aperture
@@ -46,6 +49,8 @@ export const member = (r: Run, id: string) =>
     .join('、')
 export const conciseModel = (model: string) =>
   model.replace(/ \(127\.0\.0\.1:\d+\)$/, '').replace(' / ', ' · ')
+export const incoming = (bytes: number) =>
+  '已收 ' + (bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(1) + ' KiB')
 export const formatTime = (at: number) => new Date(at).toLocaleTimeString('zh-CN', { hour12: false })
 export const usd = (n: number) => '$' + (n === 0 ? '0.00' : n < 0.0001 ? '<0.0001' : n.toFixed(4))
 export function Modal({
@@ -79,13 +84,26 @@ export function Controls({ run, compact = false }: { run: Run; compact?: boolean
   if (!live(run.stage)) return null
   return (
     <div className="row controls">
-      <button
-        title={run.paused ? '恢复' : '暂停派发'}
-        onClick={() => act(run.paused ? 'resume' : 'pause')}
-      >
-        {run.paused ? <Play /> : <Pause />}
-        {!compact && (run.paused ? '恢复' : '暂停')}
-      </button>
+      {!run.shelving && (
+        <>
+          <button
+            title={run.paused ? '恢复' : '暂停派发'}
+            onClick={() => act(run.paused ? 'resume' : 'pause')}
+          >
+            {run.paused ? <Play /> : <Pause />}
+            {!compact && (run.paused ? '恢复' : '暂停')}
+          </button>
+          <button
+            className="park"
+            title="收齐在途回复后暂存，可稍后继续"
+            aria-label="暂存任务"
+            onClick={() => act('shelve', run.id)}
+          >
+            <Archive />
+            {!compact && '暂存'}
+          </button>
+        </>
+      )}
       <button title="紧急停止" className="danger" onClick={() => act('stop')}>
         <Square fill="currentColor" />
         {!compact && '停止'}
@@ -97,7 +115,7 @@ export function Pill({ run: r }: { run: Run }) {
   return (
     <span className={'pill ' + (r.paused ? 'paused' : r.stage)}>
       <i />
-      {r.paused ? '已暂停' : stageNames[r.stage]}
+      {r.shelving ? '暂存中' : r.paused ? '已暂停' : stageNames[r.stage]}
     </span>
   )
 }
@@ -122,8 +140,10 @@ export const emptySpec = {
   allowFiles: true,
   budget: 0,
   calls: 12,
+  dialogueRounds: 3,
   folder: '',
   useMemory: true,
+  smartMemory: true,
 }
 export function Copy({ text, label = '复制' }: { text: string; label?: string }) {
   return (
