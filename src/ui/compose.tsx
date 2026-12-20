@@ -24,12 +24,16 @@ import {
   channel,
   modelName,
   services,
+  shareableNotes,
+  notesFor,
   type SharedPreview,
   type Profile,
   type RequestSpec,
   type Snapshot,
 } from '../shared'
 import { Roster, roster } from './roster'
+import { MemoryPicker } from './memory'
+import { family } from '../core/team'
 import { CodexAction } from './codex'
 import { act, currentProject, emptySpec, Modal } from './common'
 
@@ -77,6 +81,9 @@ export function Compose({
   const [issue, setIssue] = useState('')
   const [revision, reload] = useState(0)
   const project = currentProject(s)
+  const notes = shareableNotes(project)
+  const selectedNotes = notesFor(project, spec)
+  const outdated = spec.useMemory && spec.memoryIds && selectedNotes.length !== spec.memoryIds.length
   const enabled = s.profiles.filter((p) => p.enabled),
     ready = enabled.filter((p) => available(p, s.status[p.id])),
     selected = ready.filter((p) => opted(p.id)),
@@ -269,7 +276,12 @@ export function Compose({
           {localMode ? '仅限本地' : spec.budget ? 'API 上限 $' + spec.budget : 'API 关闭'}
           <ChevronDown size={13} />
         </button>
-        {spec.useMemory && project.memory && <span>共享记忆</span>}
+        {(notes.length > 0 || outdated) && (
+          <button className="bare memory-link" onClick={() => open('memory')}>
+            {outdated ? '重新选择记忆' : '记忆 ' + selectedNotes.length + ' / ' + notes.length}
+            <ChevronDown size={13} />
+          </button>
+        )}
         <div className="fill" />
         <small>{spec.goal.length.toLocaleString()} / 6,000</small>
       </div>
@@ -293,16 +305,19 @@ export function Compose({
             <h3>本轮团队</h3>
             <span /> <small>{effective.length > 1 ? '选择角色与模型' : '调整角色范围'}</small>
           </div>
-          <Roster
-            s={s}
-            models={effective}
-            spec={spec}
-            select={(workers, assignments) => setSpec({ workers, assignments })}
-          />
+          <Roster s={s} models={effective} spec={spec} select={setSpec} />
         </div>
       )}
       {effective.length > 0 && !team.ready && (
-        <p className="notice">分工缺少匹配模型。请在「本轮团队」重新选择，或检查连接和预算。</p>
+        <p className="notice">
+          {spec.independentReview && !team.reviewer
+            ? '没有可独立审核的通道，请调整本轮团队或所选模型。'
+            : spec.includeAll && !team.allAllowed
+              ? spec.consultation
+                ? '指定问答需要另外预留 2 次调用，请提高调用上限或减少成员。'
+                : '全员参与需要为每位成员、负责人和审核员预留调用次数。'
+              : '分工缺少匹配模型。请在「本轮团队」重新选择，或检查连接和预算。'}
+        </p>
       )}
       <div className="examples">
         <div className="row section-label">
@@ -385,6 +400,7 @@ export function Compose({
           </div>
         </Modal>
       )}
+      {modal === 'memory' && <MemoryPicker p={project} spec={spec} save={setSpec} close={close} />}
       {modal === 'options' && (
         <Modal name="权限与运行限制" close={close}>
           <label className="row">
@@ -428,10 +444,20 @@ export function Compose({
             <input
               type="checkbox"
               checked={spec.useMemory}
-              onChange={(e) => setSpec({ useMemory: e.target.checked })}
+              onChange={(e) =>
+                setSpec({
+                  useMemory: e.target.checked,
+                  memoryIds: spec.memoryIds?.length ? spec.memoryIds : undefined,
+                })
+              }
             />
             共享已保存的项目记忆
           </label>
+          {notes.length > 0 && (
+            <button className="bare memory-link" onClick={() => open('memory')}>
+              选择共享条目 · {selectedNotes.length} / {notes.length}
+            </button>
+          )}
           <div className="formgrid">
             <label>
               最多并行任务
@@ -454,6 +480,19 @@ export function Compose({
               />
             </label>
           </div>
+          <label>
+            单次模型调用超时
+            <select
+              value={spec.timeoutMinutes ?? 4}
+              onChange={(e) =>
+                setSpec({ timeoutMinutes: Number(e.target.value) as RequestSpec['timeoutMinutes'] })
+              }
+            >
+              <option value="4">4 分钟（默认）</option>
+              <option value="10">10 分钟</option>
+              <option value="20">20 分钟</option>
+            </select>
+          </label>
           <label>
             本轮 API 预算（美元）
             <input
@@ -491,9 +530,18 @@ export function Compose({
                   </details>
                 )}
                 {spec.workers && (
-                  <p>候选成员包括 {team.pool.map((r) => r.name).join('、')}，另有负责人和审核员。</p>
+                  <p>
+                    {spec.includeAll ? '全员参与' : '候选成员'}　
+                    {team.pool.map((r) => r.name).join('、')}
+                  </p>
                 )}
                 <p>
+                  {spec.consultation && (
+                    <span className="consult-summary">
+                      指定问答　{team.pool.find((r) => r.id === spec.consultation?.from)?.name} →{' '}
+                      {team.pool.find((r) => r.id === spec.consultation?.to)?.name} · 至少增加 2 次调用
+                    </span>
+                  )}
                   共享 {spec.selected.length} 个文件{preview?.memory ? '及项目记忆' : ''}。
                   {spec.allowFiles
                     ? spec.mode === 'auto'
@@ -530,6 +578,13 @@ export function Compose({
                   ? '仅使用本机 Ollama。请确认守护进程受信任且已关闭云端功能。'
                   : '任务内容、所选文件和团队回复会按需发送给勾选的模型，包括失败后的备选模型。'}
               </p>
+              {spec.independentReview && (
+                <p className={team.reviewer ? 'scope-review' : 'notice'}>
+                  {team.reviewer
+                    ? team.reviewer + ' 独立审核，其他服务商负责规划和起草。'
+                    : '跨服务商审核需要两组不同的可用连接。请调整本轮团队。'}
+                </p>
+              )}
               {prior && <small>已沿用上一轮的连接范围。若需新增连接，请在这里勾选。</small>}
               {!!spec.assignments?.length && (
                 <div className="pin-summary">
@@ -559,7 +614,16 @@ export function Compose({
                   />
                   <div className="fill">
                     <strong>{modelName(p)}</strong>
-                    <small>{p.endpoint || s.status[p.id] || channel[services[p.provider][1]]}</small>
+                    <small>
+                      {spec.independentReview && effective.some((x) => x.id === p.id)
+                        ? (!family(p.provider)
+                            ? '无法核实，本轮不参与'
+                            : family(p.provider) === team.reviewer
+                              ? '仅审核'
+                              : '规划与起草') + ' · '
+                        : ''}
+                      {p.endpoint || s.status[p.id] || channel[services[p.provider][1]]}
+                    </small>
                   </div>
                   {localMode && services[p.provider][1] !== 'local'
                     ? '已隔离'
@@ -578,7 +642,8 @@ export function Compose({
                 </label>
               )}
               <p>
-                {spec.calls} 次调用上限，{spec.parallel} 个并行任务。
+                {spec.calls} 次调用上限，{spec.parallel} 个并行任务，单次超时 {spec.timeoutMinutes ?? 4}{' '}
+                分钟。
                 {hasApi && spec.budget
                   ? 'API 预算 $' + spec.budget + '，为估算控制。'
                   : '不使用付费 API。'}
@@ -618,7 +683,7 @@ export function Compose({
   )
 }
 
-function SharedContent({ preview }: { preview: SharedPreview }) {
+export function SharedContent({ preview }: { preview: SharedPreview }) {
   const { memory, files } = preview
   const count = files.reduce((n, f) => n + f.content.length, memory.length)
   return (

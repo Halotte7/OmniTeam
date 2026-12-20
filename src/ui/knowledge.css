@@ -1,0 +1,394 @@
+/* The legacy project brief stays editable next to individually scoped notes. */
+.memory-view[hidden] {
+  display: none;
+}
+.settings.knowledge {
+  max-width: 940px;
+}
+.settings-title {
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.knowledge .settings-title + p {
+  margin: 9px 0 20px;
+}
+.brief {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 15px 18px 9px;
+}
+.brief:focus-within {
+  border-color: var(--blue);
+}
+.brief .row {
+  gap: 7px;
+  min-width: 0;
+}
+.brief .row > svg {
+  color: var(--blue);
+}
+.brief textarea {
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  padding: 9px 1px 12px;
+  color: var(--ink);
+  line-height: 1.75;
+  min-height: 86px;
+  resize: vertical;
+  border-radius: 4px;
+}
+.brief textarea:focus-visible {
+  outline: 1px solid var(--line);
+  outline-offset: 1px;
+}
+.brief textarea + .row {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.brief button[title] {
+  max-width: 50%;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  padding-inline-start: 0;
+}
+.notes-header {
+  flex-wrap: wrap;
+  margin: 26px 0 3px;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.notes-header button.bare {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 6px 9px;
+}
+.notes-header button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--tint);
+}
+.notes-header label {
+  position: relative;
+  max-width: 205px;
+  min-width: 120px;
+}
+.notes-header label svg {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+}
+.notes-header label input[type='search'] {
+  padding: 7px 8px 7px 32px;
+  margin: 0;
+  font-size: 12px;
+}
+.notes-header select,
+.suggestion select {
+  width: auto;
+  font-size: 12px;
+  padding: 7px;
+}
+.note-entry {
+  border-bottom: 1px solid var(--line);
+  padding: 13px 0 17px;
+}
+.note-entry .row {
+  gap: 8px;
+}
+.note-entry .wrap {
+  color: var(--ink);
+  margin-top: 6px;
+  line-height: 1.75;
+}
+.note-entry button.bare {
+  min-height: 27px;
+  min-width: 27px;
+  padding: 3px;
+  color: var(--muted);
+}
+.note-label {
+  font-weight: 650;
+  font-size: 12px;
+  background: var(--tint);
+  color: var(--blue);
+  padding: 2px 9px;
+  border-radius: 6px;
+}
+.note-label.fact {
+  color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 9%, transparent);
+}
+.note-label.rule {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+}
+.note-label.term {
+  color: var(--ink);
+  background: var(--wash);
+}
+.note-source {
+  display: block;
+  margin-top: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-source svg {
+  vertical-align: middle;
+  margin-inline-end: 5px;
+}
+.notes-empty {
+  padding: 34px 0;
+  color: var(--muted);
+}
+.note-options {
+  max-height: 46vh;
+  overflow: auto;
+}
+.note-options label.row {
+  align-items: start;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 450;
+  line-height: 1.7;
+}
+.note-options label input {
+  margin-top: 3px;
+}
+.note-options label small {
+  display: block;
+  color: var(--blue);
+  font-weight: 600;
+}
+.suggestion {
+  margin: 22px 0;
+  border-left: 3px solid var(--blue);
+  padding: 12px 16px;
+  background: var(--wash);
+  border-radius: 0 9px 9px 0;
+}
+.suggestion .row {
+  flex-wrap: wrap;
+}
+.suggestion small {
+  display: block;
+  margin-block: 5px;
+}
+.suggestion .row > svg {
+  color: var(--blue);
+}
+.team-policy > small {
+  display: block;
+  margin: 5px 0 0 32px;
+  line-height: 1.65;
+}
+.scope-review {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--tint);
+  color: var(--blue);
+}
+.recovery {
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--wash);
+}
+.recovery small {
+  display: block;
+}
+.recovery .fill {
+  flex: 1 1 154px;
+}
+.recovery .primary {
+  margin-inline-start: auto;
+}
+.recovery-note {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.recovery-model {
+  font-size: 13px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.recovery-model b {
+  font-weight: 650;
+}
+.recovery-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  background: var(--wash);
+  border-radius: 10px;
+  padding: 12px;
+}
+.recovery-summary small {
+  display: block;
+  font-size: 12px;
+}
+.recovery-summary b {
+  font:
+    16px Plex,
+    monospace;
+}
+.modalbody .review-saved {
+  overflow-wrap: anywhere;
+}
+@container workspace (max-width:660px) {
+  .notes-header .fill {
+    display: none;
+  }
+  .notes-header label {
+    max-width: none;
+    flex: 1 1 140px;
+  }
+  .brief {
+    padding-inline: 12px;
+  }
+  .brief textarea + .row {
+    flex-wrap: wrap;
+  }
+  .brief button[title] {
+    max-width: 100%;
+  }
+  .recovery {
+    padding-inline: 14px;
+  }
+}
+
+@container workspace (max-width:900px) {
+  .runpage .recovery {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+  }
+}
+@container workspace (max-width:450px) {
+  .event-model {
+    display: none;
+  }
+  .event .row {
+    gap: 5px;
+  }
+  .event time {
+    margin-inline-start: auto;
+  }
+}
+
+button.bare.note-source {
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--blue);
+  justify-content: flex-start;
+  padding: 4px 0;
+}
+.note-source span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+label.only-manual {
+  font-size: 13px;
+  color: var(--muted);
+  gap: 7px;
+  margin: 10px 0 16px;
+}
+@container workspace (max-width:450px) {
+  .note-tools {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .note-tools small {
+    width: 100%;
+    text-align: right;
+  }
+}
+
+.consult-policy {
+  margin: 8px 0 15px;
+}
+.consult-policy small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.consult-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  align-items: end;
+  gap: 9px;
+  border-left: 2px solid var(--blue);
+  padding: 7px 12px 11px;
+  background: var(--subtle, var(--tint));
+  border-radius: 0 8px 8px 0;
+}
+.consult-pair label {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.consult-pair label + label {
+  grid-column: 3;
+}
+.consult-pair select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  margin-top: 5px;
+  text-overflow: ellipsis;
+}
+.consult-pair > svg {
+  grid-column: 2;
+  grid-row: 1;
+  margin: auto auto 12px;
+  color: var(--blue);
+}
+.consult-summary {
+  display: block;
+  color: var(--blue);
+  overflow-wrap: anywhere;
+  margin-block: 7px;
+}
+
+@container workspace (max-width:450px) {
+  .modalbody:has(.team-config) .rolechoices {
+    max-height: 30vh;
+  }
+  .consult-pair {
+    gap: 4px;
+    padding-inline: 6px;
+    grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr);
+  }
+  .consult-pair select {
+    padding-inline-start: 4px;
+    font-size: 12px;
+  }
+}
+
+.renewal {
+  padding: 14px;
+  border-radius: 9px;
+  border: 1px solid var(--stroke);
+}
+.renewal p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+.renewal select {
+  margin-top: 6px;
+}

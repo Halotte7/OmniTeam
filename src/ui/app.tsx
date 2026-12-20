@@ -23,10 +23,14 @@ import {
 import { previousModels, referenceFrom, stageNames, type Snapshot, type RequestSpec } from '../shared'
 import { TaskSearch } from './search'
 import { act, Modal, currentProject, emptySpec } from './common'
-import { Connections, Memory, Team } from './settings'
+import { Connections, Team } from './settings'
+import { Memory } from './memory'
 import { Compose } from './compose'
-import { RunPage, Monitor } from './run'
+import { RunPage } from './run'
+import { Monitor } from './monitor'
 import './style.css'
+import './live.css'
+import './knowledge.css'
 
 const mini = location.hash === '#monitor'
 const pages = [
@@ -42,6 +46,12 @@ function Desktop({ s }: { s: Snapshot }) {
   const [prior, setPrior] = useState<string[]>()
   const [seed, setSeed] = useState<RequestSpec>(),
     [epoch, bump] = useState(0)
+  useEffect(() => {
+    if (s.focus && !document.querySelector('dialog[open]')) {
+      expand(false)
+      go('work')
+    }
+  }, [s.focus?.id])
   const project = currentProject(s)
   const locked = s.busy || !!s.connecting
   const dark = s.theme === 'dark'
@@ -216,7 +226,15 @@ function Desktop({ s }: { s: Snapshot }) {
               key={s.run.id}
               r={s.run}
               reuse={() =>
-                navigate('', { ...s.run!.spec, mode: 'guided', budget: 0, reference: undefined })
+                navigate('', {
+                  ...s.run!.spec,
+                  mode: 'guided',
+                  budget: 0,
+                  reference: undefined,
+                  memoryIds: s.run!.spec.memoryIds?.filter(
+                    (id) => !project.notes?.some((n) => n.id === id && n.manual),
+                  ),
+                })
               }
               follow={() =>
                 navigate('', {
@@ -234,7 +252,9 @@ function Desktop({ s }: { s: Snapshot }) {
         </div>
         {page === 'team' && <Team s={s} />}
         {page === 'connect' && <Connections s={s} />}
-        {page === 'memory' && <Memory s={s} />}
+        <div hidden={page !== 'memory'} className="memory-view">
+          <Memory s={s} openRun={navigate} />
+        </div>
       </main>
       {modal === 'search' && <TaskSearch s={s} close={close} open={navigate} />}
       {modal === 'project' && (

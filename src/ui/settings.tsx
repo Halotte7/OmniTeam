@@ -23,7 +23,7 @@ import {
   type Role,
   type Snapshot,
 } from '../shared'
-import { act, Avatar, currentProject, Modal, Copy } from './common'
+import { act, Avatar, Modal } from './common'
 import { Quota } from './quota'
 import { CodexAction, CodexNote } from './codex'
 
@@ -522,42 +522,6 @@ export function Team({ s }: { s: Snapshot }) {
           </div>
         </Modal>
       )}
-    </div>
-  )
-}
-export function Memory({ s }: { s: Snapshot }) {
-  const p = currentProject(s),
-    [text, set] = useState(p.memory)
-  return (
-    <div className="settings">
-      <h1>项目记忆</h1>
-      <p>团队可在后续任务中共享这些信息。只有你主动保存的内容才会加入。请勿填写密钥或隐私数据。</p>
-      <div className="memory">
-        <label>
-          {p.name}
-          <textarea
-            rows={12}
-            maxLength={5000}
-            placeholder="记录项目约束、技术决策、术语或上轮审核结论…"
-            value={text}
-            onChange={(e) => set(e.target.value)}
-          />
-        </label>
-        <div className="row">
-          <small>{text.length} / 5000</small>
-          <div className="fill" />
-          <Copy text={text} />
-          <button
-            disabled={s.busy || text === p.memory}
-            className="primary"
-            onClick={() => act('memory', text)}
-          >
-            {text === p.memory ? '已同步' : '保存记忆'}
-          </button>
-        </div>
-      </div>
-      <p className="wrap">项目位置　{p.root}</p>
-      <button onClick={() => act('reveal')}>打开项目目录</button>
     </div>
   )
 }
