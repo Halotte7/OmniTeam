@@ -86,8 +86,8 @@ function sizeWidget(first = false) {
   if (!widget) return
   const rect = widget.getBounds(),
     area = (first ? screen.getPrimaryDisplay() : screen.getDisplayMatching(rect)).workArea
-  const w = small ? 328 : 370,
-    h = small ? 72 : 512
+  const w = small ? 306 : 356,
+    h = small ? 62 : 470
   const fit = Math.min(scale, area.width / w, area.height / h)
   const width = Math.round(w * fit),
     height = Math.round(h * fit)
