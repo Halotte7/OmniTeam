@@ -2,7 +2,7 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [32-second demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
+[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Watch the demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
 
 OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared goal. Pick the files they can read, select the providers you trust, and give the team a call limit. A leader assigns tasks, specialists exchange work, and a reviewer checks the combined proposal. You see the proposed diff before anything reaches your project.
 
@@ -10,25 +10,24 @@ OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared 
 
 ## First run
 
-1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.1/OmniTeam-0.3.1-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.1/OmniTeam-0.3.1-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.4.0/OmniTeam-0.4.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.4.0/OmniTeam-0.4.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. In **模型连接** (Connections), use a signed-in [Codex CLI](https://developers.openai.com/codex/auth/), select an installed Ollama model, or enter your own API key and current prices. The interface is in Simplified Chinese. Paid API routing starts disabled.
 3. Choose **新建项目** (New project) in the project menu. Try **并行创作** (Parallel writing) in an empty project. Check the recipients, files and budget in the confirmation dialog.
 4. Open **悬浮挂件** (Monitor) to follow the handoffs. Inspect **文件变更** (Changes), then accept or reject the proposal. For a read-only report, turn off file proposals before starting.
 
 **Double-click to start.** The app includes its own runtime. Install the official Codex CLI separately. If ChatGPT is already signed in, OmniTeam detects it on startup. In **模型连接**, choose **试运行** for a real, opt-in verification that consumes subscription usage. **查询额度** requests a time-limited usage snapshot through the [official app server](https://developers.openai.com/codex/app-server/). If Windows blocks the CLI's data directory, try the standard installation first. The optional independent sign-in uses its own application directory. See [troubleshooting](docs/INSTALL.md#troubleshooting).
 
-## 0.3.1 launch and compatibility fixes
+## Follow a team in 0.4
 
-The composer now offers the appropriate setup step on first launch. It retains the draft across settings visits and detects a missing or invalid `CODEX_HOME`. Correct the folder and recheck, or choose a separate sign-in. The experimental ZCode adapter also fixes launch arguments, session tool restrictions and token accounting.
+| What you want to check | Where to look |
+| --- | --- |
+| Who is working or waiting? | Switch the monitor between members and messages. Click a member to filter, then a message to locate the original. Select its model name for the receipt. The eye button hides the task and text. |
+| Did the writer actually ask a colleague? | In **本轮团队 → 指定范围**, pick two or more workers, then **指定一次成员问答**. The first worker asks a question, the second answers, and the first receives the reply before drafting. Allow at least two extra calls. |
+| Who is allowed to review? | **跨服务商独立审核** reserves one known provider group for review. It cannot write drafts or take over their retries. OpenAI and Codex share a group. All local Ollama connections share another. Custom gateways are excluded. |
+| Which context will be sent? | Filter project memory by fact, decision, rule or term. Select individual entries per run. Saved review suggestions default to manual sharing. Expand the complete text before authorizing a task. |
+| Can a stopped run continue? | **从断点继续** shows saved work and remaining calls when recovery is possible. Review the current inputs and saved proposals. A depleted allowance requires an explicit increase, up to 40 calls total. The dollar budget stays fixed. Nothing restarts automatically. Recovered writes require approval even in automatic mode. |
 
-## New in 0.3
-
-- **Assign a model for one task.** Use Ollama for planning and drafting and ChatGPT for review, for example. Unassigned roles still use automatic routing.
-- **Check what will be shared.** Expand the project memory and selected text files in the confirmation dialog. A changed input blocks dispatch until you preview it again.
-- **Verify delivery.** The app checks for changes before approval and reads back the written files. **核对现状** compares today's files with the reviewed proposal.
-- **Inspect usage.** See dispatch times, parallel work, missing receipts and billing channels. **导出报告** saves a local TXT summary. Goals, model names, replies, handoffs and file names are optional.
-
-[Mixed team](docs/media/mixed-assignments.png) · [Call timeline](docs/media/mixed-usage.png) · [Delivery](docs/media/mixed-delivery.png) · [Local report](docs/media/mixed-report.png)
+[Member settings](docs/media/consultation.png) · [Messages](docs/media/monitor-exchange.png) · [Project memory](docs/media/memory.png) · [Independent review](docs/media/mixed-exchange.png) · [Usage](docs/media/mixed-usage.png) · [Delivery](docs/media/mixed-delivery.png) · [Local report](docs/media/mixed-report.png)
 
 ## Working on the desktop
 
@@ -54,7 +53,7 @@ The composer now offers the appropriate setup step on first launch. It retains t
 | Kimi Code and Zcode | Experimental CLI adapters, explicit account and extension confirmation | Kimi Code 2.9.1 and ZCode CLI 0.18.0 sent tool-free requests to a local test endpoint. Subscription accounts unverified |
 | Claude Code | Official plan login and restricted `claude -p`, or a separate API-key profile | Verified CLI flags and no-login rejection. Paid plan and API calls are untested |
 
-Read the [verification notes](docs/VALIDATION.md) for successful runs, rejected proposals and limitations. A reviewer is a separate model call. It may use the same underlying model unless you pin a different one.
+Read the [verification notes](docs/VALIDATION.md) for successful runs, rejected proposals and limitations. Each review is a separate call. With the default routing, roles may use the same model. The optional boundary separates connection operators and cannot establish who trained a model.
 
 ## Build and test
 
@@ -66,7 +65,7 @@ npm test
 npm start
 ```
 
-`npm run smoke` exercises both windows against a disposable service fixture. `npm run dist` creates the installer, ZIP and checksums in `release/`. The first Windows build downloads checksum-pinned Node.js and WebView2 SDK archives. `npm run verify:codex -- --release --quota --probe --confirm-subscription` runs a live check against the matching installed EXE. It consumes subscription usage. An experimental Electron host is available from source on other operating systems.
+`npm run smoke` builds the Windows test app and exercises both windows against a disposable service fixture. After that, `npm run verify:monitor`, `npm run verify:workflow`, `npm run verify:restart` and `npm run verify:soak` check the monitor, memory, recovery and full call limits without credentials. `npm run dist` creates the installer, ZIP and checksums in `release/`. The first Windows build downloads checksum-pinned Node.js and WebView2 SDK archives. `npm run verify:codex -- --release --quota --probe --confirm-subscription` runs a live check against the matching installed EXE. It consumes subscription usage. An experimental Electron host is available from source on other operating systems.
 
 [Installation and providers](docs/INSTALL.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 

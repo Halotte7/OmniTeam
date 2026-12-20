@@ -2,7 +2,7 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [32 秒演示](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
+[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [观看演示](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
 
 给出目标，选定团队能读取的文件和能使用的模型，OmniTeam 就会在桌面上组织一次协作。负责人拆解任务，成员并行起草、交换结果，审核员检查合并稿。你可以跟踪每次交接，在文件进入项目之前逐行核对差异。
 
@@ -10,25 +10,24 @@
 
 ## 第一次使用
 
-1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.1/OmniTeam-0.3.1-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.3.1/OmniTeam-0.3.1-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.4.0/OmniTeam-0.4.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.4.0/OmniTeam-0.4.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 2. 在「模型连接」使用 [Codex 官方 ChatGPT 登录](https://developers.openai.com/codex/auth/)，或添加本机 Ollama 模型。也可填写自己的 API Key 和当前单价，再设置正数预算。付费 API 默认关闭。
 3. 在左上角新建空项目，选择「并行创作」示例。点击「启动团队」，核对候选模型、共享内容、调用次数和预算。
 4. 打开「悬浮挂件」查看分工和消息。在「文件变更」核对完整提案，再批准或拒绝。只需要分析时，可在「半自主」菜单关闭文件改动。
 
 **双击即可启动**。安装包内置运行时，已登录 ChatGPT 的官方 Codex CLI 会被自动识别。首次使用可在「模型连接」里完成登录，再选择「试运行」发起一次真实订阅验证。点击「查询额度」可查看官方返回的用量窗口。如果 Codex 登录目录受限，先使用默认安装位置。仍受限时可选择独立登录。[查看常见问题](docs/INSTALL.md#troubleshooting)
 
-## 0.3.1 启动与兼容性修复
+## 0.4 版协作指南
 
-首次启动时，工作台会按当前状态显示「登录 ChatGPT」「安装说明」或「独立登录」。切换到模型连接后，当前任务草稿仍会保留。若 `CODEX_HOME` 指向无效路径，可修正后点「重新检测」，也可在应用内独立登录。ZCode 实验性接入已修正命令行参数、会话工具限制和 Token 统计。
+| 想知道什么 | 在哪里查看或设置 |
+| --- | --- |
+| 谁在做事，谁在等？ | 挂件切换「成员」和「消息」。点成员筛选往来，点消息定位主窗原文，再点模型名查看回执。分享屏幕时点眼睛图标隐藏目标和正文。 |
+| 如何让两位成员核对细节？ | 「本轮团队 → 指定范围」选至少两位成员，勾选「指定一次成员问答」。提问人会先向同伴核对，再根据答复交付。至少多用两次模型调用。 |
+| 能否让另一个服务商把关？ | 勾选「跨服务商独立审核」预留专职复核渠道。规划、起草和重试都不能用这组连接。Codex 与 OpenAI 归为一组，所有本机 Ollama 归为另一组，自定义网关不参与。 |
+| 哪些项目经验会发送？ | 「项目记忆」按事实、决策、约束和术语管理。启动前可逐条勾选并预览。采纳审核建议时默认选择按需共享，可从条目回到来源任务。 |
+| 中断后需要从头开始吗？ | 有可恢复记录时点「从断点继续」。核对原授权、已保存的草稿和剩余调用次数后再确认。调用次数用尽后可手动追加，总计最多 40 次，API 金额预算不变。程序不会自动重发，续跑后的改动必须手动审批。 |
 
-## 0.3 新增功能
-
-- **单次分工**。在「本轮团队」中为某个角色指定模型。例如用 Ollama 起草，让 ChatGPT 独立审核。没有指定的成员仍按能力和预算路由。
-- **发送前核对**。授权页可展开文件和记忆全文。确认前内容发生变化，应用会要求重新预览。再次启动程序会唤回已打开的窗口。
-- **文件交付**。审批前检查同名文件和外部修改。写入后逐项回读，之后可在「交付结果」里点「核对现状」。
-- **用量与报告**。「用量」展示每次派发、耗时、并行时长和计费渠道。导出 TXT 默认仅含统计及调用明细，勾选目标、对话或文件名后可以在本地预览全文。
-
-[混合团队分工](docs/media/mixed-assignments.png) · [真实调用时间线](docs/media/mixed-usage.png) · [交付核对](docs/media/mixed-delivery.png) · [统计报告](docs/media/mixed-report.png)
+[成员设置](docs/media/consultation.png) · [挂件消息](docs/media/monitor-exchange.png) · [项目记忆](docs/media/memory.png) · [独立审核交接](docs/media/mixed-exchange.png) · [调用时间线](docs/media/mixed-usage.png) · [交付核对](docs/media/mixed-delivery.png) · [统计报告](docs/media/mixed-report.png)
 
 ## 桌面操作
 
@@ -67,7 +66,7 @@ npm test
 npm start
 ```
 
-`npm run smoke` 使用隔离测试服务验证双窗口交互。`npm run dist` 在 `release/` 生成安装包、便携 ZIP 和校验值。第一次 Windows 构建会下载已固定校验值的 Node.js 和 WebView2 SDK。其他平台可从源码试用实验性 Electron 入口。
+`npm run smoke` 构建测试版并使用隔离服务验证双窗口。之后可运行 `npm run verify:monitor`、`npm run verify:workflow`、`npm run verify:restart` 和 `npm run verify:soak` 检查挂件、记忆、中断恢复和满负载调度，无需模型凭据。`npm run dist` 在 `release/` 生成安装包、便携 ZIP 和校验值。第一次 Windows 构建会下载已固定校验值的 Node.js 和 WebView2 SDK。其他平台可从源码试用实验性 Electron 入口。
 
 [安装与配置](docs/INSTALL.md) · [架构](docs/ARCHITECTURE.md) · [安全边界](SECURITY.md) · [参与贡献](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 

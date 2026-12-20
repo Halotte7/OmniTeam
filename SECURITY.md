@@ -26,6 +26,10 @@ Exported reports are ordinary UTF-8 text files in the application data folder un
 
 The independent Codex sign-in uses a private `.codex-cli` directory under the application's data folder. The official CLI controls storage there. Treat the directory as sensitive and exclude it from shared projects, public archives and support reports. Switching back to the default login leaves that separate profile intact. To sign it out, use the official CLI's logout command with that exact scope and the same OS user. Signing out of the default account can affect other Codex clients.
 
+Validated steps of a stopped, failed or interrupted run can include draft file contents. These records live in the same local database as the task history. Only the main window can request a recovery preview. A recovered task may send the original context and accepted work to the previously authorized providers again. Review local CLI identities and account usage before confirming. Previously issued requests can still consume allowance. File changes after recovery always require approval. The call count can grow only after the previous allowance is exhausted and the user approves the exact increase. The maximum is 40 total and the original API budget remains in force.
+
+Adopting a review suggestion into project memory is optional. The selection defaults to manual sharing. Excluding or archiving a note affects future prompts. Existing tasks and exported copies may still contain related material. The monitor's privacy button hides message text and the goal, while role names, model names and usage remain visible.
+
 ## Operational limits
 
 - Only selected UTF-8 text can be replaced. File checks reject links, hard links, hidden paths, common secrets and unsafe Windows names. Secret detection is heuristic. Review material yourself before sharing.
