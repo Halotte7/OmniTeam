@@ -167,3 +167,33 @@ test('an interrupted Git snapshot releases control and refuses further delivery'
   })
   assert.equal(existsSync(join(base, 'cancel-next')), false)
 })
+
+test('resumed private worktrees fit a long Windows user directory and long proposal paths', async (t) => {
+  const tmp = temp(t)
+  const base = join(tmp, 'n'.repeat(Math.max(1, 95 - tmp.length - 1)))
+  const ws = await Workspace.create(
+    base,
+    'd95c2ddb-09f1-4eb6-ad07-fe8410230704',
+    new Map(),
+    true,
+    undefined,
+    true,
+  )
+  assert.equal(ws.versioned, true)
+  const file = { path: 'reports/' + 'section'.repeat(20) + '.md', content: 'long file' }
+  assert.match((await ws.draft([file]))!, /^[a-f0-9]{40,64}$/)
+  assert.ok(await ws.finish([file]))
+  assert.equal(readFileSync(join(ws.root, 'snapshot', file.path), 'utf8'), file.content)
+})
+test(
+  'a Windows profile exceeding the metadata limit keeps independent drafts without Git',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const base = join(temp(t), 'n'.repeat(124))
+    const ws = await Workspace.create(base, 'nested', new Map(), true, undefined, true)
+    assert.equal(ws.versioned, false)
+    await ws.draft([c])
+    await ws.finish([c])
+    assert.equal(readFileSync(join(ws.root, 'snapshot', c.path), 'utf8'), 'hello')
+  },
+)

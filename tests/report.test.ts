@@ -144,3 +144,20 @@ test('report destination rejects a link to another directory', (t) => {
   assert.throws(() => saveReport(root, r, summaryOnly, previewReport(r, summaryOnly).digest), /链接/)
   assert.deepEqual(readdirSync(outside), [])
 })
+
+test('resumed independent review reports link opted-in messages without naming an operator in the summary', () => {
+  const r = sample()
+  r.restarts = 1
+  r.reviewerFamily = 'private-operator'
+  r.events[0].route!.activity = 'answer'
+  r.events[1].exchange = 'answer'
+  r.events[1].sourceCall = 1
+  const summary = previewReport(r, summaryOnly)
+  assert.match(summary.text, /跨服务商独立审核/)
+  assert.match(summary.text, /经确认续跑　1 次/)
+  assert.match(summary.text, /答复问题/)
+  assert.doesNotMatch(summary.text, /private-|调用 #1/)
+  const detail = previewReport(r, { ...summaryOnly, messages: true })
+  assert.match(detail.text, /答复　调用 #1/)
+  assert.doesNotMatch(detail.text, /private-operator/)
+})

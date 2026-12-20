@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, realpathSync, readdirSync, readFileSync, writeFile
 import { defaultProfile, defaults, previousModels, requestSchema, type RequestSpec } from '../src/shared'
 import { approve, Engine, previewShared, type Setup } from '../src/core/engine'
 import { validatePlan } from '../src/core/protocol'
-import { totals, ConnectionBlocked } from '../src/core/router'
+import { totals, ConnectionBlocked, RetryLater } from '../src/core/router'
 const plan = {
   strategy: 'split',
   jobs: [
@@ -244,10 +244,159 @@ test('peer question and dependent job include actual replies, then cross-review 
   const r = await new Engine(opt).start()
   assert.equal(r.stage, 'done', r.error)
   assert.equal(r.revision, 1)
+  assert.deepEqual(
+    r.events.filter((e) => e.exchange).map((e) => [e.exchange, e.sourceCall]),
+    [
+      ['strategy', 1],
+      ['assignment', 1],
+      ['assignment', 1],
+      ['question', 2],
+      ['answer', 3],
+      ['handoff', 4],
+      ['handoff', 5],
+      ['feedback', 6],
+      ['revision', 7],
+      ['approval', 8],
+    ],
+  )
+  assert.deepEqual(
+    r.events.flatMap((e) => e.route?.activity ?? []),
+    ['plan', 'work', 'answer', 'clarify', 'work', 'review', 'revise', 'review'],
+  )
   assert.equal(r.delivery?.source, 'auto')
   assert.equal(readFileSync(join(opt.project.root, 'hello.md'), 'utf8'), 'blue')
 })
 const one = { ...plan, jobs: plan.jobs.slice(0, 1) }
+test('independent review keeps retry, clarification and revision outside the reserved operator', async (t) => {
+  const opt = setup(
+    t,
+    [
+      one,
+      { ...output(), ask: { to: 'reviewer', question: 'write for me?' } },
+      output(),
+      { ...review, approved: false },
+      output('improved'),
+      review,
+    ],
+    { independentReview: true, timeoutMinutes: 10 },
+  )
+  opt.profiles.push(defaultProfile('local', 'ollama'))
+  const invoke = opt.invoke
+  opt.invoke = async (...args) => {
+    assert.equal(args[4], 10)
+    return invoke(...args)
+  }
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'approval', r.error)
+  assert.equal(r.reviewerFamily, 'OpenAI')
+  assert.deepEqual(
+    r.events.flatMap((e) => e.charge?.modelId ?? []),
+    ['local', 'local', 'local', 'a', 'local', 'a'],
+  )
+  assert.ok(r.events.some((e) => e.kind === 'issue' && e.text.includes('独立审核员')))
+  assert.equal(
+    r.events.some((e) => e.exchange === 'question'),
+    false,
+  )
+  assert.ok(
+    r.events
+      .filter((e) => e.route)
+      .every((e) => (e.route!.family === 'OpenAI') === (e.to === 'reviewer')),
+  )
+})
+test('reserving a reviewer rejects same-operator aliases, custom gateways, pin conflicts and no budget', (t) => {
+  const opt = setup(t, [], { independentReview: true, budget: 5 })
+  const api = { ...defaultProfile('api', 'openai'), input: 1, output: 2 }
+  for (const alias of ['openai', 'compatible'] as const) {
+    assert.throws(
+      () => new Engine({ ...opt, profiles: [...opt.profiles, { ...api, provider: alias }] }),
+      /独立审核/,
+    )
+  }
+  const profiles = [...opt.profiles, { ...api, provider: 'qwen' as const }]
+  assert.doesNotThrow(() => new Engine({ ...opt, profiles }))
+  assert.throws(() => new Engine({ ...opt, profiles, spec: { ...opt.spec, budget: 0 } }), /独立审核/)
+  assert.throws(
+    () =>
+      new Engine({
+        ...opt,
+        profiles,
+        spec: {
+          ...opt.spec,
+          assignments: [
+            { role: 'reviewer', model: 'a' },
+            { role: 'developer', model: 'a' },
+          ],
+        },
+      }),
+    /独立审核/,
+  )
+})
+test('a reserved reviewer failure never routes to the writer', async (t) => {
+  const opt = setup(
+    t,
+    [
+      one,
+      output(),
+      () => {
+        throw new ConnectionBlocked('unavailable')
+      },
+    ],
+    { independentReview: true },
+  )
+  opt.profiles.push(defaultProfile('local', 'ollama'))
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'failed')
+  assert.equal(r.error, 'unavailable')
+  assert.equal(r.calls, 3)
+})
+test('explicit all-member participation rejects an incomplete plan and enforces the minimum call allowance', async (t) => {
+  const opt = setup(t, [one, plan, output(), output('two', 'two.md'), review], {
+    workers: ['developer', 'analyst'],
+    includeAll: true,
+  })
+  assert.throws(() => new Engine({ ...opt, spec: { ...opt.spec, calls: 3 } }), /全员参与/)
+  assert.throws(() => new Engine({ ...opt, spec: { ...opt.spec, workers: undefined } }), /全员参与/)
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'approval', r.error)
+  assert.equal(r.calls, 5)
+  assert.deepEqual(
+    r.jobs.map((j) => j.role),
+    ['developer', 'analyst'],
+  )
+})
+test('transient provider waits are cancellable and consume neither calls nor dispatches while paused', async (t) => {
+  const busy = () => {
+    throw new RetryLater('throttled', 50)
+  }
+  const opt = setup(t, [busy, one, output(), review])
+  const engine = new Engine(opt)
+  opt.save = (r) => {
+    if (r.events.at(-1)?.waitUntil) engine.pause()
+  }
+  const done = engine.start()
+  for (let i = 0; i < 100 && !engine.run.paused; i++) await delay(10)
+  assert.ok(engine.run.paused)
+  await delay(90)
+  assert.equal(engine.run.calls, 1)
+  engine.resume()
+  const final = await done
+  assert.equal(final.stage, 'approval', final.error)
+  assert.equal(final.calls, 4)
+
+  const blocked = setup(t, [
+    () => {
+      throw new RetryLater('wait', 60_000)
+    },
+  ])
+  const stopping = new Engine(blocked)
+  blocked.save = (r) => {
+    if (r.events.at(-1)?.waitUntil) stopping.stop()
+  }
+  const stopped = await stopping.start()
+  assert.equal(stopped.stage, 'stopped')
+  assert.equal(stopped.calls, 1)
+})
 test('temporary role assignments enforce a local author and subscription reviewer for one run', async (t) => {
   const local = randomUUID(),
     sub = randomUUID()
@@ -482,4 +631,72 @@ test('local-only scope is enforced in the engine even if a client passes a paid 
   const result = await new Engine(opt).start()
   assert.equal(result.stage, 'approval')
   assert.ok(result.events.filter((e) => e.charge).every((e) => e.charge?.billing === 'local'))
+})
+
+test('a requested consultation has two real calls, uses the answer and runs once per selected pair', async (t) => {
+  const opt = setup(
+    t,
+    [
+      {
+        ...plan,
+        jobs: [
+          ...plan.jobs,
+          { id: 'c', role: 'developer', task: 'final check', level: 1, deps: ['a', 'b'] },
+        ],
+      },
+      (text: string) => {
+        assert.match(text, /Ask your colleague Analyst/)
+        return { message: 'What precision should we use?' }
+      },
+      (text: string) => {
+        assert.match(text, /What precision should we use/)
+        return { message: 'two decimals' }
+      },
+      (text: string) => {
+        assert.match(text, /"response":"two decimals"/)
+        return output('17.50')
+      },
+      { message: 'figures checked' },
+      { message: 'checked both summaries' },
+      review,
+    ],
+    {
+      calls: 7,
+      parallel: 1,
+      includeAll: true,
+      workers: ['developer', 'analyst'],
+      consultation: { from: 'developer', to: 'analyst' },
+    },
+  )
+  const run = await new Engine(opt).start()
+  assert.equal(run.stage, 'approval', run.error)
+  assert.equal(run.calls, 7)
+  assert.equal(run.changes[0].content, '17.50')
+  assert.deepEqual(
+    run.events
+      .filter((e) => e.exchange === 'question' || e.exchange === 'answer')
+      .map((e) => [e.from, e.to, e.text, e.sourceCall]),
+    [
+      ['developer', 'analyst', 'What precision should we use?', 2],
+      ['analyst', 'developer', 'two decimals', 3],
+    ],
+  )
+  assert.deepEqual(
+    run.events.filter((e) => e.job === 'a' && e.route).map((e) => e.route!.activity),
+    ['consult', 'answer', 'clarify'],
+  )
+})
+test('a user-specified question cannot bypass review separation, worker selection or the call limit', (t) => {
+  const spec = {
+    workers: ['developer', 'analyst'],
+    includeAll: true,
+    consultation: { from: 'developer', to: 'analyst' },
+  }
+  for (const patch of [
+    { calls: 5 },
+    { includeAll: false },
+    ...['developer', 'reviewer', 'unknown'].map((to) => ({ consultation: { from: 'developer', to } })),
+  ]) {
+    assert.throws(() => new Engine(setup(t, [], { ...spec, ...patch })), /指定问答/)
+  }
 })
