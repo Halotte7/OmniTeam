@@ -1,5 +1,6 @@
 import { portNumber, services, type Profile, type Receipt } from '../shared'
 import { maxOutput, ConnectionBlocked, RetryLater } from '../core/router'
+import { readLocalStream } from './local-stream'
 export type Transport = (url: string, init: RequestInit) => Promise<Response>
 function loopback(port: number | undefined, method: 'show' | 'tags' | 'chat') {
   return 'http://127.0.0.1:' + portNumber.parse(port ?? 11434) + '/api/' + method
@@ -53,7 +54,7 @@ export function payload(p: Profile, prompt: string, key?: string) {
         model,
         messages,
         format: 'json',
-        stream: false,
+        stream: true,
         options: { num_predict: maxOutput, num_ctx: 16384, temperature: 0 },
       }
       break
@@ -175,6 +176,8 @@ export async function callHttp(
   signal: AbortSignal,
   transport: Transport = fetch,
   shape?: Record<string, unknown>,
+  brief = false,
+  report?: (bytes: number) => void,
 ) {
   const { url, headers, body } = payload(p, prompt, key)
   if (p.provider === 'ollama') {
@@ -191,6 +194,12 @@ export async function callHttp(
     if (!info?.details?.family || info.remote_host || info.remote_model)
       throw Error('无法确认模型在本地运行，已阻止发送')
     if (shape) body.format = shape
+    // Simple peer replies should finish well before a full file proposal.
+    // Individual models can otherwise spend the whole timeout repeating text.
+    const options = body.options as Record<string, number>
+    if (brief) options.num_predict = 768
+    options.repeat_penalty = 1.08
+    if (p.localThreads) options.num_thread = p.localThreads
   }
   const res = await transport(url, {
     method: 'POST',
@@ -199,7 +208,17 @@ export async function callHttp(
     signal,
     redirect: 'error',
   })
-  return parseResponse(p, await json(res))
+  const streaming =
+    res.ok &&
+    p.provider === 'ollama' &&
+    /^application\/(?:x-)?ndjson\b/i.test(res.headers.get('content-type') ?? '')
+  const result = streaming ? await readLocalStream(res, report) : await json(res)
+  if (
+    p.provider === 'ollama' &&
+    (result?.done === false || result?.done_reason === 'length' || result?.error)
+  )
+    throw Error('本地模型未完整返回结果')
+  return parseResponse(p, result)
 }
 export async function listLocal(transport: Transport = fetch, port?: number) {
   const data = await json(

@@ -8,6 +8,8 @@ export type Invoke = (
   signal: AbortSignal,
   shape?: Record<string, unknown>,
   timeoutMinutes?: 4 | 10 | 20,
+  brief?: boolean,
+  report?: (bytes: number) => void,
 ) => Promise<Receipt>
 // Node's default HTTP/1.1 header and body idle limits are five minutes.
 // The signal still enforces the smaller per-call limit across all steps,
@@ -25,7 +27,7 @@ export function providers(
   proxy?: string,
   dataRoot?: string,
 ): Invoke {
-  return async (p, prompt, signal, shape, timeoutMinutes = 4) => {
+  return async (p, prompt, signal, shape, timeoutMinutes = 4, brief, report) => {
     const key = services[p.provider][1] === 'api' ? await secret(p.id) : undefined
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(timeoutMinutes * 60_000)])
     const native = timeoutMinutes > 4 ? extendedFetch : fetch
@@ -38,6 +40,8 @@ export function providers(
             timeout,
             p.provider === 'ollama' ? native : (transport ?? native),
             shape,
+            brief,
+            report,
           )
         : callCli(p, prompt, key, timeout, proxy, dataRoot))
       if (key && JSON.stringify(result).includes(key)) throw Error('响应包含密钥，已丢弃')
