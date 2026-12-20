@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { live, type Run, type Snapshot } from '../shared'
+import type { StoredRun } from './checkpoint'
 
 export class Store {
   private db: DatabaseSync
@@ -66,7 +67,7 @@ export class Store {
       .prepare('INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?)')
       .run(r.id, r.projectId, r.created, r.stage, JSON.stringify(r))
   }
-  run(id: string): Run | undefined {
+  run(id: string): StoredRun | undefined {
     const row = this.db.prepare('SELECT data FROM runs WHERE id=?').get(id)
     return row ? JSON.parse(String(row.data)) : undefined
   }

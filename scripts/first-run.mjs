@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
+import { waitState } from './window.mjs'
 import { nativeWindow } from './native-window.mjs'
 
 if (process.platform !== 'win32') throw Error('Requires the Windows native host')
@@ -34,7 +35,7 @@ async function check(mode, expected, label) {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const goal = page.getByLabel('任务目标', { exact: true })
     page.setDefaultTimeout(12000)
-    await page.waitForFunction(async () => Object.keys((await window.omni.state()).status).length > 0)
+    await waitState(page, (s) => Object.keys(s.status).length > 0)
     const initial = await state()
     assert.equal(initial.projects[0].root, join(profile, 'projects', '我的工作区'))
     assert.equal(initial.profiles.length, 1)

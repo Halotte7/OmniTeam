@@ -44,6 +44,8 @@ export const member = (r: Run, id: string) =>
     .split(',')
     .map((k) => r.roles.find((role) => role.id === k)?.name || pretty(k))
     .join('、')
+export const conciseModel = (model: string) =>
+  model.replace(/ \(127\.0\.0\.1:\d+\)$/, '').replace(' / ', ' · ')
 export const formatTime = (at: number) => new Date(at).toLocaleTimeString('zh-CN', { hour12: false })
 export const usd = (n: number) => '$' + (n === 0 ? '0.00' : n < 0.0001 ? '<0.0001' : n.toFixed(4))
 export function Modal({

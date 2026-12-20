@@ -1,4 +1,12 @@
-import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import {
+  mkdtempSync,
+  lstatSync,
+  realpathSync,
+  mkdirSync,
+  writeFileSync,
+  existsSync,
+  rmSync,
+} from 'node:fs'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { binary, command, environment } from '../providers/cli'
@@ -17,11 +25,17 @@ export class Workspace {
     runId: string,
     useGit: boolean,
     private signal: AbortSignal,
+    fresh: boolean,
   ) {
     if (!/^[a-z0-9-]+$/.test(runId)) throw Error('无效任务 ID')
-    this.root = join(base, runId)
+    const folder = join(base, runId)
+    mkdirSync(folder, { recursive: true })
+    if (lstatSync(folder).isSymbolicLink() || realpathSync.native(folder) !== folder)
+      throw Error('私有工作区路径已变化')
+    // On Windows, Git can reject the worktree metadata path even with
+    // core.longpaths enabled. Keep temporary path components short.
+    this.root = fresh ? mkdtempSync(join(folder, 'resume-')) : folder
     this.repo = join(this.root, 'snapshot')
-    mkdirSync(this.root, { recursive: true })
     mkdirSync(this.repo)
     this.env = {
       ...environment(),
@@ -33,7 +47,7 @@ export class Workspace {
       GIT_AUTHOR_EMAIL: 'omniteam@localhost',
       GIT_COMMITTER_EMAIL: 'omniteam@localhost',
     }
-    if (useGit)
+    if (useGit && !(process.platform === 'win32' && this.repo.length > 174))
       try {
         this.gitExe = binary('git')
       } catch {}
@@ -44,9 +58,10 @@ export class Workspace {
     files: Map<string, string>,
     useGit = true,
     signal = new AbortController().signal,
+    fresh = false,
   ) {
     signal.throwIfAborted()
-    const workspace = new Workspace(base, runId, useGit, signal)
+    const workspace = new Workspace(base, runId, useGit, signal, fresh)
     if (workspace.gitExe) await workspace.git(workspace.repo, 'init', '-q', '-b', 'main')
     workspace.write(
       workspace.repo,
@@ -67,6 +82,8 @@ export class Workspace {
         'core.hooksPath=' + join(this.root, 'no-hooks'),
         '-c',
         'core.autocrlf=false',
+        '-c',
+        'core.longpaths=true',
         '-c',
         'commit.gpgSign=false',
         ...args,
@@ -98,10 +115,9 @@ export class Workspace {
   }
   private async persistDraft(files: FileEdit[]) {
     this.signal.throwIfAborted()
-    const id = 'draft-' + randomUUID(),
-      dir = join(this.root, id)
+    const id = 'draft-' + randomUUID().replaceAll('-', '').slice(0, 16),
+      dir = mkdtempSync(join(this.root, 'd-'))
     if (!this.gitExe) {
-      mkdirSync(dir)
       this.write(dir, files)
       return
     }

@@ -124,7 +124,39 @@ export const defaults: Role[] = [
   pin: null,
 }))
 
-export type Project = { id: string; name: string; root: string; memory: string }
+export const noteKinds = { fact: '事实', decision: '决策', rule: '约束', term: '术语' }
+export type NoteKind = keyof typeof noteKinds
+export type ProjectNote = {
+  id: string
+  text: string
+  kind: NoteKind
+  updated: number
+  source?: string
+  revised?: boolean
+  archived: boolean
+  manual?: boolean
+}
+export type Project = {
+  id: string
+  name: string
+  root: string
+  memory: string
+  notes?: ProjectNote[]
+  memoryVersion?: number
+}
+export function shareableNotes(p: Project) {
+  return [
+    ...(p.memory ? [{ id: 'brief', text: p.memory, title: '项目笔记', manual: false }] : []),
+    ...(p.notes ?? [])
+      .filter((n) => !n.archived)
+      .map((n) => ({ id: n.id, text: n.text, title: noteKinds[n.kind], manual: !!n.manual })),
+  ]
+}
+// This projection is shared by the picker, its counter and the worker.
+export function notesFor(p: Project, spec: Pick<RequestSpec, 'useMemory' | 'memoryIds'>) {
+  if (!spec.useMemory) return []
+  return shareableNotes(p).filter((n) => (spec.memoryIds ? spec.memoryIds.includes(n.id) : !n.manual))
+}
 export const requestSchema = z.object({
   goal: z.string().trim().min(1).max(6000),
   mode: z.enum(['guided', 'auto']),
@@ -135,7 +167,16 @@ export const requestSchema = z.object({
   parallel: z.number().int().min(1).max(4),
   allowFiles: z.boolean(),
   useMemory: z.boolean(),
+  memoryIds: z
+    .array(z.union([z.literal('brief'), z.string().uuid()]))
+    .max(61)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
   localOnly: z.boolean().optional(),
+  independentReview: z.boolean().optional(),
+  includeAll: z.boolean().optional(),
+  consultation: z.object({ from: roleSchema.shape.id, to: roleSchema.shape.id }).strict().optional(),
+  timeoutMinutes: z.union([z.literal(4), z.literal(10), z.literal(20)]).optional(),
   workers: z
     .array(roleSchema.shape.id)
     .min(1)
@@ -150,6 +191,21 @@ export const requestSchema = z.object({
   reference: z.object({ runId: z.string().uuid(), text: z.string().min(1).max(5000) }).optional(),
 })
 export type RequestSpec = z.infer<typeof requestSchema>
+export function maxAssignments(calls: number, consult = false) {
+  return Math.min(6, calls - 2 - (consult ? 2 : 0))
+}
+export function validConsultation(spec: Pick<RequestSpec, 'consultation' | 'includeAll' | 'workers'>) {
+  const pair = spec.consultation
+  return (
+    !pair ||
+    !!(
+      spec.includeAll &&
+      pair.from !== pair.to &&
+      spec.workers?.includes(pair.from) &&
+      spec.workers.includes(pair.to)
+    )
+  )
+}
 export const isWorker = (r: Role) => r.id !== 'leader' && r.id !== 'reviewer'
 export function eligibleRoles(
   roles: Role[],
@@ -247,6 +303,31 @@ export type Job = {
   ended?: number
   summary?: string
 }
+export const exchanges = {
+  strategy: '方案',
+  assignment: '派工',
+  question: '提问',
+  answer: '答复',
+  handoff: '交付',
+  proposal: '协商',
+  decision: '仲裁',
+  feedback: '退回',
+  revision: '修订',
+  approval: '通过',
+}
+export type Exchange = keyof typeof exchanges
+export const activities = {
+  plan: '制定计划',
+  work: '处理任务',
+  consult: '提出问题',
+  answer: '答复问题',
+  clarify: '整合答复',
+  discuss: '协商方案',
+  arbitrate: '合并冲突',
+  review: '独立复核',
+  revise: '修订提案',
+}
+export type Activity = keyof typeof activities
 export type Message = {
   at: number
   from: string
@@ -254,8 +335,21 @@ export type Message = {
   text: string
   kind: 'route' | 'message' | 'status' | 'usage' | 'issue'
   job?: string
+  exchange?: Exchange
+  sourceCall?: number
+  waitUntil?: number
   charge?: Charge
-  route?: { sequence: number; model: string; billing: Billing; level: Level; tier: Level; retry: number }
+  route?: {
+    sequence: number
+    model: string
+    billing: Billing
+    level: Level
+    tier: Level
+    retry: number
+    lost?: boolean
+    activity?: Activity
+    family?: string
+  }
 }
 export type FileEdit = { path: string; content: string }
 export type Change = FileEdit & { before: string | null; author: string }
@@ -288,6 +382,16 @@ export type SharedPreview = {
   digest: string
 }
 export type ReportPreview = { text: string; digest: string; hidden: number }
+export type Recovery = {
+  saved: number
+  remaining: number
+  finishedJobs: number
+  extendBy?: number
+  reason?: string
+}
+export type RecoveryPreview = SharedPreview & {
+  savedFiles: { path: string; content: string; sequence: number }[]
+}
 export type Run = {
   id: string
   projectId: string
@@ -308,8 +412,16 @@ export type Run = {
   reserved: number
   models: string[]
   authorizedModels?: string[]
+  reviewerFamily?: string
   roles: Role[]
   revision?: number
+  restarts?: number
+  additionalCalls?: number
+  recovery?: Recovery
+}
+// Preserve the original request (and its planning fingerprint) across renewals.
+export function callLimit(run: Pick<Run, 'spec' | 'additionalCalls'>) {
+  return Math.min(40, run.spec.calls + (run.additionalCalls ?? 0))
 }
 export function previousModels(run: Run) {
   return (
@@ -339,6 +451,8 @@ export interface Snapshot {
   connecting?: string
   busy: boolean
   widget: boolean
+  concealed?: boolean
+  focus?: { id: string; runId: string; event?: number; role?: string; files?: boolean }
   small: boolean
   scale: number
 }

@@ -20,13 +20,18 @@ function installed() {
   return result.status === 0 ? result.stdout : null
 }
 const initialState = installed()
-const from = process.argv.includes('--upgrade-0.3.0') ? '0.3.0' : '0.2.0'
-const upgrade = process.argv.includes('--upgrade-' + from)
+const supported = {
+  '0.2.0': '427a515018cb348ccdaba995bb0f557c403ebf6ba54e5a6a62dba4b998bdb4e3',
+  '0.3.0': '1faabeeffdfe9b2e9d026cb830b0b33fab6191674a3eac14c763627b4b74578e',
+  '0.3.1': 'e28bb33c1ad278db8b369b8bd29ee6be9d5de7f20d99140042822c13211f0720',
+}
+const targetVersions = process.argv.filter((flag) => flag.startsWith('--upgrade-'))
+if (targetVersions.length > 1) throw Error('Specify one historical version per test')
+const from = targetVersions[0]?.slice('--upgrade-'.length)
+const upgrade = !!targetVersions.length
+if (upgrade && !Object.hasOwn(supported, from)) throw Error('Unsupported upgrade path')
 const previous = 'OmniTeam-' + from + '-Setup-x64.exe'
-const previousHash =
-  from === '0.3.0'
-    ? '1faabeeffdfe9b2e9d026cb830b0b33fab6191674a3eac14c763627b4b74578e'
-    : '427a515018cb348ccdaba995bb0f557c403ebf6ba54e5a6a62dba4b998bdb4e3'
+const previousHash = supported[from]
 const previousPath = join(release, 'v' + from, previous)
 if (upgrade) assert.equal(hash(previousPath), previousHash, 'Unexpected historical installation package')
 const zip = 'OmniTeam-' + version + '-Windows-x64.zip'

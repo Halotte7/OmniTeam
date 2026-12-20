@@ -2,13 +2,35 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { defaultProfile, type Provider } from '../src/shared'
-import { callHttp, validateEndpoint, listLocal } from '../src/providers/http'
+import { RetryLater, ConnectionBlocked } from '../src/core/router'
+import { providers } from '../src/providers'
+import { callHttp, validateEndpoint, listLocal, retryMs } from '../src/providers/http'
 const profile = (provider: Provider) => ({
   ...defaultProfile('a', provider),
   model: 'm',
   input: 1,
   output: 2,
   endpoint: provider === 'compatible' ? 'https://example.org/test' : '',
+})
+test('Retry-After supports seconds and HTTP dates, avoids replay after auth failure or extended throttling', async () => {
+  const now = Date.UTC(2025, 1, 1)
+  assert.equal(retryMs(new Date(now + 7000).toUTCString(), now), 7000)
+  assert.equal(retryMs('12'), 12000)
+  assert.equal(retryMs(null), 2000)
+  const request = (status: number, retry: string) =>
+    callHttp(
+      profile('deepseek'),
+      'goal',
+      'fixture',
+      AbortSignal.timeout(500),
+      async () => new Response('do not log', { status, headers: { 'Retry-After': retry } }),
+    )
+  await assert.rejects(
+    request(429, '8'),
+    (e: unknown) => e instanceof RetryLater && e.waitMs === 8000 && !e.message.includes('do not log'),
+  )
+  await assert.rejects(request(503, '120'), ConnectionBlocked)
+  for (const status of [401, 403, 404]) await assert.rejects(request(status, '5'), ConnectionBlocked)
 })
 const cases: Partial<Record<Provider, any>> = {
   openai: {
@@ -124,4 +146,75 @@ test('Ollama port selection stays on loopback for discovery, preflight and infer
     seen,
     ['tags', 'show', 'chat'].map((m) => 'http://127.0.0.1:48126/api/' + m),
   )
+})
+
+test(
+  'long HTTP calls stop while waiting for headers or body, with no redirect or fallback',
+  { timeout: 25000 },
+  async (t) => {
+    let requests = 0
+    let mode = ''
+    let waiting = Promise.withResolvers<void>()
+    const server = createServer(async (req, res) => {
+      for await (const _ of req) {
+        /* drain */
+      }
+      if (req.url === '/api/show') return res.end(JSON.stringify({ details: { family: 'local' } }))
+      requests++
+      assert.equal(req.url, '/api/chat')
+      if (mode === 'redirect') return res.writeHead(307, { Location: '/never' }).end()
+      if (mode === 'ready') return res.end(JSON.stringify({ message: { content: 'ok' } }))
+      if (mode === 'body') res.writeHead(200, { 'Content-Type': 'application/json' }).write('{')
+      waiting.resolve()
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    t.after(() => {
+      server.closeAllConnections()
+      server.close()
+    })
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const model = { ...profile('ollama'), localPort: address.port }
+    const invoke = providers(
+      async () => assert.fail('no key for local'),
+      async () => assert.fail('no gateway for local'),
+    )
+    for (const phase of ['headers', 'body']) {
+      mode = phase
+      waiting = Promise.withResolvers<void>()
+      const ctrl = new AbortController()
+      const running = invoke(model, 'test', ctrl.signal, undefined, phase === 'headers' ? 10 : 20)
+      await Promise.race([
+        waiting.promise,
+        running.then(() => assert.fail('Expected a pending request')),
+      ])
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      ctrl.abort()
+      await assert.rejects(running, /已取消/)
+    }
+    mode = 'redirect'
+    await assert.rejects(invoke(model, 'test', new AbortController().signal, undefined, 10))
+    mode = 'ready'
+    assert.equal((await invoke(model, 'test', new AbortController().signal, undefined, 20)).text, 'ok')
+    assert.equal(requests, 4)
+  },
+)
+
+test('extended deadlines keep an explicit API transport and its abort signal', async () => {
+  let called = 0
+  const invoke = providers(
+    async () => 'test-key',
+    async (url, init) => {
+      called++
+      assert.match(url, /deepseek/)
+      assert.equal(init.redirect, 'error')
+      assert.equal(init.signal?.aborted, false)
+      return Response.json({ choices: [{ message: { content: 'ready' } }] })
+    },
+  )
+  assert.equal(
+    (await invoke(profile('deepseek'), 'test', new AbortController().signal, undefined, 10)).text,
+    'ready',
+  )
+  assert.equal(called, 1)
 })

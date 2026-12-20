@@ -1,3 +1,4 @@
+import { waitState } from './window.mjs'
 import { nativeWindow } from './native-window.mjs'
 import { join, resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
@@ -57,7 +58,7 @@ const waitForIdle = async (key) => {
 }
 try {
   page.setDefaultTimeout(15000)
-  await page.waitForFunction(async () => Object.keys((await window.omni.state()).status).length > 0)
+  await waitState(page, (s) => Object.keys(s.status).length > 0)
   const s = await state()
   assert.equal(s.projects[0].root, join(profile, 'projects', '我的工作区'), 'requires a fresh profile')
   assert.equal(s.profiles.length, 1)

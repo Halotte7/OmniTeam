@@ -14,6 +14,8 @@ npm run smoke
 npm start
 ```
 
+After smoke, run the relevant native checks. `npm run verify:monitor` checks member filters, privacy and links from messages to receipts. `npm run verify:workflow` covers memory sharing, recovery and renewed call limits. `npm run verify:restart` forces worker termination. `npm run verify:soak -- 12` exercises repeated 40-call workflows locally. These checks require no model account.
+
 The desktop smoke test uses a temporary profile and a loopback fixture on a dynamically assigned port. It leaves your running Ollama instance alone and uses no paid credentials.
 
 Run `npm run fmt` before submitting changes. Keep the scope narrow and explain any changes to file permissions, transport, credential handling or price assumptions. For release work run `npm run dist` followed by `npm run verify:install` on a clean Windows x64 user profile. The latter installs a disposable copy in standalone mode and removes that test copy.

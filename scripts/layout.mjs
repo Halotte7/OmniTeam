@@ -1,3 +1,4 @@
+import { waitState } from './window.mjs'
 import { nativeWindow } from './native-window.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -53,7 +54,7 @@ const nav = async (name) => {
 }
 try {
   page.setDefaultTimeout(6000)
-  await page.waitForFunction(async () => Object.keys((await window.omni.state()).status).length > 0)
+  await waitState(page, (s) => Object.keys(s.status).length > 0)
   for (const [w, h] of [
     [1360, 860],
     [960, 620],

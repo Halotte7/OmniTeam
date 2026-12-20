@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { ChevronRight, Timer } from 'lucide-react'
 import { callLog, overlapMs, totals, type CallEntry } from '../core/router'
-import { channel, live, type Run, type Snapshot } from '../shared'
+import { callLimit, activities, channel, live, type Run, type Snapshot } from '../shared'
 import { Avatar, formatTime, member, usd } from './common'
 import { RunQuota } from './quota'
 
@@ -16,12 +16,30 @@ function cost(c: CallEntry) {
   return '费用未知'
 }
 
-export function Usage({ r, s }: { r: Run; s: Snapshot }) {
+export function Usage({
+  r,
+  s,
+  highlight,
+  open,
+}: {
+  r: Run
+  s: Snapshot
+  highlight?: { sequence: number; event: number }
+  open: (index: number) => void
+}) {
+  const linked = useRef<HTMLDetailsElement>(null)
+  useLayoutEffect(() => {
+    const row = linked.current
+    if (!row) return
+    row.open = true
+    row.scrollIntoView({ block: 'center' })
+    row.querySelector('summary')?.focus({ preventScroll: true })
+  }, [highlight])
   const log = callLog(r),
     t = totals(r),
     measured = overlapMs(log)
   const [now, tick] = useState(Date.now)
-  const active = live(r.stage) && !!t.pending
+  const active = live(r.stage) && log.some((e) => !e.charge && !e.route?.lost)
   useEffect(() => {
     if (!active) return
     const timer = setInterval(() => tick(Date.now()), 1000)
@@ -37,7 +55,7 @@ export function Usage({ r, s }: { r: Run; s: Snapshot }) {
         <div>
           <small>已派发 / 上限</small>
           <strong>
-            {r.calls} / {r.spec.calls}
+            {r.calls} / {callLimit(r)}
           </strong>
         </div>
         <div>
@@ -56,6 +74,8 @@ export function Usage({ r, s }: { r: Run; s: Snapshot }) {
       <div className="callnotes">
         <p>
           本地 {t.local} 次　订阅 {t.subscription} 次　API {t.api} 次
+          {r.restarts ? '　续跑 ' + r.restarts + ' 次' : ''}
+          {r.additionalCalls && '　已批准追加 ' + r.additionalCalls + ' 次'}
         </p>
         {t.subscription > 0 && (
           <p>
@@ -96,16 +116,27 @@ export function Usage({ r, s }: { r: Run; s: Snapshot }) {
           </div>
           {log.map((entry, i) => {
             const { charge: c, route, started, ended } = entry
-            const pending = !c && active
+            const pending = !c && !route?.lost && active
             const origin = started
             const until = ended ?? (pending ? end : undefined)
             const pct = (v: number) =>
               Math.min(100, Math.max(0, ((v - start) * 100) / (end - start))) + '%'
+            const focused = !!highlight && route?.sequence === highlight.sequence
+            const event = focused
+              ? highlight.event
+              : route
+                ? r.events.findIndex((e) => e.sourceCall === route.sequence)
+                : -1
             const state = pending ? '等待回执' : !c ? '回执缺失' : c.ok ? '已完成' : '未成功'
             return (
               <details
                 key={i}
-                className={'callitem ' + (pending ? 'waiting' : !c?.ok ? 'unconfirmed' : '')}
+                ref={focused ? linked : undefined}
+                className={
+                  'callitem ' +
+                  (focused ? 'targeted ' : '') +
+                  (pending ? 'waiting' : !c?.ok ? 'unconfirmed' : '')
+                }
               >
                 <summary className="call-grid">
                   <span className="callname">
@@ -128,6 +159,8 @@ export function Usage({ r, s }: { r: Run; s: Snapshot }) {
                 </summary>
                 <div className="callinfo">
                   <strong>
+                    {route && '#' + route.sequence + ' · '}
+                    {route?.activity && activities[route.activity] + ' · '}
                     {state} · {entry.model || '未报告模型'}
                   </strong>
                   <div>
@@ -145,6 +178,11 @@ export function Usage({ r, s }: { r: Run; s: Snapshot }) {
                     输入 {count(c?.input)}　输出 {count(c?.output)}
                     {c?.cached != null && '　缓存输入 ' + count(c.cached)}
                   </div>
+                  {event >= 0 && (
+                    <button className="bare jump-message" onClick={() => open(event)}>
+                      {focused ? '回到这条消息' : '查看对应消息'}
+                    </button>
+                  )}
                   {c?.billing === 'api' && (
                     <div>
                       实际 {c.actualUsd == null ? '未知' : usd(c.actualUsd)}　估算{' '}

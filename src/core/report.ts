@@ -11,6 +11,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import {
+  callLimit,
+  activities,
+  exchanges,
   channel,
   defaults,
   live,
@@ -51,7 +54,7 @@ export function previewReport(run: Run, scope: ReportScope): ReportPreview {
     '调用　' +
       run.calls +
       ' / ' +
-      run.spec.calls +
+      callLimit(run) +
       '　·　订阅 ' +
       t.subscription +
       '　·　本地 ' +
@@ -64,6 +67,16 @@ export function previewReport(run: Run, scope: ReportScope): ReportPreview {
       fmt(t.hasOutput ? t.output : undefined),
     'API 实际费用　' + (t.api ? dollars(t.actual) : '未调用'),
   ]
+  if (run.restarts)
+    lines.push(
+      '经确认续跑　' +
+        run.restarts +
+        ' 次' +
+        (run.additionalCalls
+          ? '，累计批准追加 ' + run.additionalCalls + ' 次，API 预算不变'
+          : '，沿用原调用上限'),
+    )
+  if (run.reviewerFamily) lines.push('审核策略　跨服务商独立审核')
   if (t.unknown) lines.push('缺少完整用量　' + t.unknown + ' 次，已知合计可能不完整')
   if (t.api > t.missing) lines.push('API 估算　' + dollars(t.estimate) + (t.missing ? '（部分）' : ''))
   if (t.pending) lines.push('未收到回执　' + t.pending + ' 次，请核对服务商记录')
@@ -129,6 +142,7 @@ export function previewReport(run: Run, scope: ReportScope): ReportPreview {
       channel[item.billing],
       c ? (c.ok ? '完成' : '未成功') : '缺少回执',
     ]
+    if (item.route?.activity) fields.push(activities[item.route.activity])
     if (item.route)
       fields.push(
         'L' +
@@ -146,7 +160,12 @@ export function previewReport(run: Run, scope: ReportScope): ReportPreview {
     lines.push('', '成员交接')
     for (const e of run.events)
       if (e.kind === 'message') {
-        lines.push(member(e.from) + ' → ' + member(e.to))
+        const index =
+          e.sourceCall == null ? -1 : calls.findIndex((c) => c.route?.sequence === e.sourceCall)
+        const markers = [member(e.from) + ' → ' + member(e.to)]
+        if (e.exchange) markers.push(exchanges[e.exchange])
+        if (index >= 0) markers.push('调用 #' + (index + 1))
+        lines.push(markers.join('　'))
         quoted(e.text)
       }
   }

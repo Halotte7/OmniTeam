@@ -32,3 +32,15 @@ export async function launch(profile, executablePath) {
 export const snap = (page, file) =>
   page.screenshot({ path: resolve('.cache/' + file + '.png'), animations: 'disabled' })
 export const button = (page, name) => page.getByRole('button', { name, exact: true })
+
+// Wait for the resolved IPC state. Passing an async predicate into a renderer
+// wait loop can advance on the Promise itself before the state is available.
+export async function waitState(page, predicate, ms = 15000) {
+  const deadline = Date.now() + ms
+  do {
+    const s = await page.evaluate(() => window.omni.state())
+    if (await predicate(s)) return s
+    await page.waitForTimeout(50)
+  } while (Date.now() < deadline)
+  throw Error('Timed out waiting for the desktop state: ' + String(predicate).slice(0, 120))
+}

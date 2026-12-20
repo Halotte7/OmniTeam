@@ -86,8 +86,11 @@ function sizeWidget(first = false) {
   if (!widget) return
   const rect = widget.getBounds(),
     area = (first ? screen.getPrimaryDisplay() : screen.getDisplayMatching(rect)).workArea
-  const width = Math.round((small ? 328 : 370) * scale),
-    height = Math.round((small ? 72 : 512) * scale)
+  const w = small ? 328 : 370,
+    h = small ? 72 : 512
+  const fit = Math.min(scale, area.width / w, area.height / h)
+  const width = Math.round(w * fit),
+    height = Math.round(h * fit)
   const maxX = area.x + area.width - width,
     maxY = area.y + area.height - height
   const pos = getStore().get<{ x: number; y: number }>('widget-location', {
@@ -96,7 +99,7 @@ function sizeWidget(first = false) {
   })
   const x = Math.max(area.x, Math.min(maxX, first ? pos.x : rect.x + rect.width - width))
   const y = Math.max(area.y, Math.min(maxY, first ? pos.y : rect.y))
-  widget.webContents.setZoomFactor(scale)
+  widget.webContents.setZoomFactor(fit)
   widget.setBounds({ x, y, width, height })
 }
 function toggleWidget() {

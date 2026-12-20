@@ -4,25 +4,26 @@ import { channel, live, type Job, type Run } from '../shared'
 import { totals } from '../core/router'
 import { Avatar, member } from './common'
 
-export const stateName = {
-  queued: '等待',
-  running: '执行中',
-  done: '完成',
-  failed: '失败',
-  stopped: '停止',
-}
+import { stateName } from '../core/activity'
 function elapsed(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   if (seconds < 60) return seconds + ' 秒'
   return Math.floor(seconds / 60) + ' 分 ' + String(seconds % 60).padStart(2, '0') + ' 秒'
 }
-export function Elapsed({ start, end }: { start: number; end?: number }) {
+export function Elapsed({ start, end, short }: { start: number; end?: number; short?: boolean }) {
   const [now, tick] = useState(Date.now)
   useEffect(() => {
     if (end != null) return
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [end])
+  const seconds = Math.max(0, Math.floor(((end ?? now) - start) / 1000))
+  if (short)
+    return (
+      <time title="本次调用等待时间">
+        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+      </time>
+    )
   return (
     <time className="runtime" title="实际经过时间，包含暂停">
       <Clock3 size={13} />

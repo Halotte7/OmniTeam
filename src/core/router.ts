@@ -15,6 +15,14 @@ export const maxOutput = 4096
 // A permanent configuration error excludes only the failed connection for
 // this run. Other approved providers can still pick up the same assignment.
 export class ConnectionBlocked extends Error {}
+export class RetryLater extends Error {
+  constructor(
+    message: string,
+    readonly waitMs: number,
+  ) {
+    super(message)
+  }
+}
 export const initialStats = (): Stats => ({
   success: 0,
   failure: 0,

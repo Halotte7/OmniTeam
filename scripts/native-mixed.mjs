@@ -11,6 +11,7 @@ if (!model || model.startsWith('-')) throw Error('Supply the name of an installe
 const port = Number(process.env.OMNI_OLLAMA_PORT || 11434)
 assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535)
 const mixed = process.argv.includes('--confirm-subscription')
+const extended = process.argv.includes('--extended')
 if (!mixed && !process.argv.includes('--local-only'))
   throw Error('Specify --local-only or --confirm-subscription')
 if (mixed && process.argv.includes('--local-only')) throw Error('Choose only one mode')
@@ -67,6 +68,7 @@ try {
     )
   await click('运行限制')
   await dialog.getByLabel('调用上限（含重试）').fill('6')
+  if (extended) await dialog.getByLabel('单次模型调用超时').selectOption('10')
   await dialog.getByLabel('共享已保存的项目记忆').uncheck()
   await click('完成')
   await click('调整本轮团队')
@@ -84,6 +86,8 @@ try {
     ]) {
       await page.getByLabel(role + ' 本轮模型').selectOption(id)
     }
+    await dialog.getByLabel('跨服务商独立审核').check()
+    assert.match(await dialog.innerText(), /OpenAI 专职复核/)
     await snap('assignments')
   }
   await click('确定 · 1')
@@ -110,6 +114,21 @@ try {
   for (const role of ['leader', 'developer', 'reviewer'])
     assert.ok(calls.some((e) => e.from === role && e.charge.ok))
   assert.equal(task.spec.budget, 0)
+  assert.equal(task.spec.timeoutMinutes ?? 4, extended ? 10 : 4)
+  assert.equal(task.reviewerFamily, mixed ? 'OpenAI' : undefined)
+  assert.ok(task.events.filter((e) => e.kind === 'message').every((e) => e.exchange && e.sourceCall))
+  assert.ok(
+    task.events
+      .filter((e) => e.route)
+      .every((e) => e.route.family === (mixed && e.to === 'reviewer' ? 'OpenAI' : 'Ollama 本地')),
+  )
+  await click('交接记录')
+  assert.equal(
+    await page.locator('.event.message').count(),
+    task.events.filter((e) => e.kind === 'message').length,
+  )
+  await snap('exchange')
+  await click('文件变更 1')
   assert.deepEqual(
     task.changes.map((f) => f.path),
     ['greeting.txt'],
@@ -142,9 +161,12 @@ try {
   const evidence = {
     host: 'OmniTeam.exe',
     localModel: model,
+    timeoutMinutes: task.spec.timeoutMinutes ?? 4,
     mode: mixed ? 'local and ChatGPT' : 'local only',
     checks: {
       plannedRolesRespected: true,
+      independentReview: !!task.reviewerFamily,
+      sourceCallsLinked: true,
       emptyBeforeApproval: true,
       exactApprovedBytes: true,
       reportMatchesPreview: true,

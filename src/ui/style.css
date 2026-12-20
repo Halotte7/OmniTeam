@@ -822,33 +822,64 @@ main {
   text-align: end;
   color: var(--muted);
 }
+/* Keep confirmation in reach while the roster or assignments scroll. */
+.team-config {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.team-config:empty {
+  display: none;
+}
+.team-config .model-assignments {
+  margin-block: 0;
+}
+.modalbody:has(.team-config) > .row.end {
+  position: sticky;
+  bottom: 0;
+  background: var(--raised, white);
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+  z-index: 1;
+}
+.modalbody:has(.team-config) {
+  padding-bottom: 0;
+}
 @container workspace (min-width:875px) {
-  dialog:has(.model-assignments[open]) {
+  dialog:has(.team-config :is(.consult-policy, .model-assignments)) {
     width: min(880px, 94vw);
   }
-  .modalbody:has(.model-assignments[open]) {
+  .modalbody:has(.team-config :is(.consult-policy, .model-assignments)) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     column-gap: 22px;
   }
-  .modalbody:has(.model-assignments[open]) > :is(p, .row.end) {
+  .modalbody:has(.team-config :is(.consult-policy, .model-assignments)) > :is(p, .row.end) {
     grid-column: 1/-1;
   }
-  .modalbody:has(.model-assignments[open]) .rolechoices {
-    max-height: 42vh;
-  }
-  .model-assignments[open] {
+  .team-config:has(:is(.consult-policy, .model-assignments)) {
     grid-column: 2;
     grid-row: 2/4;
-    max-height: calc(42vh + 50px);
+    align-self: stretch;
+    padding-inline-start: 20px;
+    border-inline-start: 1px solid var(--line);
+    max-height: calc(45vh + 66px);
     overflow: auto;
+    padding-inline-end: 4px;
+    padding-block: 4px;
+  }
+  .team-config > * {
+    flex: none;
   }
   .model-assignments[open] label.row {
     display: block;
   }
   .model-assignments[open] select {
     margin-top: 4px;
+    width: 100%;
+    max-width: 100%;
   }
 }
 .rolechoices {
@@ -1341,17 +1372,6 @@ summary {
 }
 .off {
   opacity: 0.67;
-}
-.memory {
-  margin: 26px 0;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-}
-.memory textarea {
-  margin: 12px 0 16px;
-  font-size: 14px;
-  line-height: 1.8;
 }
 .settings > p.wrap {
   margin: 16px 0;
@@ -2702,187 +2722,6 @@ dialog:has(.report-preview) {
 }
 .dark ::-webkit-scrollbar-thumb {
   background-color: #45546e;
-}
-/* Transparent, draggable control surface */
-.monitor {
-  margin: 6px;
-  height: calc(100vh - 12px);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 14px 17px;
-  border-radius: 20px;
-  color: #f8fbff;
-  background: rgba(23, 33, 56, 0.963);
-  border: 1px solid #6375968f;
-  box-shadow: 0 3px 6px #111c3436;
-  font-size: 13px;
-}
-.monitor-head {
-  -webkit-app-region: drag;
-  gap: 3px;
-  margin: -4px -6px 0;
-}
-.monitor-head > svg {
-  color: #8697b4;
-  width: 16px;
-}
-.monitor button {
-  color: #edf3ff;
-  background: #ffffff0d;
-  border-color: #ffffff15;
-  min-height: 29px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-.monitor button svg {
-  width: 14px;
-  height: 14px;
-}
-.monitor button.bare {
-  border-color: transparent;
-  background: none;
-  padding: 3px;
-  min-width: 26px;
-}
-.monitor button:hover:not(:disabled) {
-  background: #ffffff19;
-  border-color: transparent;
-}
-.monitor .mark {
-  color: #fff;
-  font-size: 15px;
-  font-weight: 800;
-  gap: 8px;
-}
-.monitor small {
-  color: #b4c4de;
-  font-size: 11px;
-}
-.monitor .monitor-goal {
-  padding: 12px 0 0;
-}
-.monitor .monitor-goal .row {
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-.monitor .monitor-goal strong {
-  font-size: 14px;
-  line-height: 1.7;
-}
-.monitor .track {
-  margin: 10px 0 12px;
-  height: 4px;
-  background: #394763;
-}
-.monitor .track i {
-  background: #89a3ff;
-}
-.monitor .pill {
-  font-size: 11px;
-  padding: 3px 8px;
-  background: #ffffff14;
-  color: white;
-}
-.monitor .pill i {
-  background: #9cb1ff;
-}
-.monitor .pill.done i {
-  background: #71e7bd;
-}
-.monitor-people {
-  overflow: auto;
-  flex: 1;
-  min-height: 0;
-}
-.monitor-people .row {
-  padding: 3px 1px;
-  line-height: 1.25;
-}
-.monitor-people .row small {
-  font-size: 11px;
-  line-height: 1.2;
-}
-.monitor-people b {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.monitor-people b {
-  font-size: 12px;
-  font-weight: 650;
-}
-.monitor-people .row > span {
-  color: #b3c0d7;
-}
-.monitor-people .row > span.running {
-  color: #a8bcff;
-}
-.monitor-people .row > span.done {
-  color: #7fe5bf;
-}
-.monitor .last {
-  background: #ffffff0b;
-  padding: 9px 12px;
-  border-radius: 10px;
-  min-height: 57px;
-  margin: 7px 0 0;
-}
-.monitor .last span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  font-size: 12px;
-  margin-top: 2px;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
-}
-.monitor .meter {
-  margin: 11px 0 10px;
-}
-.monitor .meter b {
-  font-size: 13px;
-}
-.monitor-foot small {
-  max-width: 46%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.monitor-foot {
-  border-top: 1px solid #ffffff19;
-  padding-top: 10px;
-}
-.monitor .primary {
-  background: #4b61dc;
-}
-.monitor .danger {
-  color: #ff9ba9;
-  background: #9f46502e;
-}
-.monitor.mini {
-  justify-content: center;
-  padding: 8px 12px 5px;
-}
-.mini .mark {
-  font-size: 13px;
-}
-.mini .controls {
-  margin-right: 5px;
-}
-.monitor-idle {
-  margin: auto 14px;
-  text-align: center;
-}
-.monitor-idle h2 {
-  margin: 14px 0 8px;
-}
-.monitor-idle p {
-  color: #b4c4de;
-  margin: 0 0 24px;
 }
 @container workspace (max-width:370px) {
   .runtitle .runtime,

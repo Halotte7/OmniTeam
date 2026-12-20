@@ -4,6 +4,8 @@ import {
   eligibleRoles,
   assignmentsMatch,
   modelName,
+  validConsultation,
+  maxAssignments,
   isWorker,
   type RequestSpec,
   type Snapshot,
@@ -11,17 +13,23 @@ import {
   type Role,
 } from '../shared'
 import { Avatar, Modal } from './common'
+import { reviewBoundary } from '../core/team'
 
 export function roster(s: Snapshot, models: Profile[], spec: RequestSpec) {
   const roles = eligibleRoles(s.roles, models, spec)
   const pool = roles.filter(isWorker)
   const assigned = !!spec.workers
+  const reviewer = reviewBoundary(roles, models, spec)
+  const allAllowed = assigned && pool.length <= maxAssignments(spec.calls, !!spec.consultation)
   const ready =
+    validConsultation(spec) &&
+    (!spec.includeAll || allAllowed) &&
+    (!spec.independentReview || !!reviewer) &&
     assignmentsMatch(roles, spec) &&
     pool.length > 0 &&
     roles.length - pool.length === 2 &&
     (!assigned || pool.length === spec.workers?.length)
-  return { roles, pool, ready, assigned }
+  return { roles, pool, ready, assigned, reviewer, allAllowed }
 }
 
 export function Roster({
@@ -33,9 +41,12 @@ export function Roster({
   s: Snapshot
   models: Profile[]
   spec: RequestSpec
-  select: (ids?: string[], assignments?: RequestSpec['assignments']) => void
+  select: (o: Partial<RequestSpec>) => void
 }) {
-  const { roles, pool, assigned } = roster(s, models, spec)
+  const { roles, pool, assigned, reviewer } = roster(s, models, spec)
+  const [all, requireAll] = useState(false)
+  const [independent, reserve] = useState(false)
+  const [pair, ask] = useState<RequestSpec['consultation']>()
   const [open, setOpen] = useState(false)
   const [choice, change] = useState<string[]>()
   const [pins, setPins] = useState<NonNullable<RequestSpec['assignments']>>([])
@@ -49,6 +60,15 @@ export function Roster({
   const chosen = choice || available
   const participants = eligible.filter((r) => !isWorker(r) || chosen.includes(r.id))
   const bindings = pins.filter((a) => participants.some((r) => r.id === a.role))
+  const reserved = reviewBoundary(
+    eligibleRoles(s.roles, models, { ...spec, workers: choice, assignments: bindings }),
+    models,
+    spec,
+  )
+  const candidates = allowed.filter((r) => chosen.includes(r.id))
+  const consultation =
+    choice && pair && chosen.includes(pair.from) && chosen.includes(pair.to) && all ? pair : undefined
+  const tooMany = chosen.length > maxAssignments(spec.calls, !!consultation)
   const matches = assignmentsMatch(
     eligibleRoles(s.roles, models, { ...spec, workers: choice, assignments: bindings }),
     { assignments: bindings },
@@ -71,6 +91,7 @@ export function Roster({
   }
   const flip = (r: Role) => {
     const updated = chosen.includes(r.id) ? chosen.filter((k) => k !== r.id) : [...chosen, r.id]
+    if (pair && (!updated.includes(pair.from) || !updated.includes(pair.to))) ask(undefined)
     change(updated)
   }
   return (
@@ -82,6 +103,9 @@ export function Roster({
         onClick={() => {
           change(spec.workers?.filter((id) => available.includes(id)))
           setPins(spec.assignments || [])
+          requireAll(!!spec.includeAll)
+          ask(spec.consultation)
+          reserve(!!spec.independentReview)
           setOpen(true)
         }}
       >
@@ -99,9 +123,10 @@ export function Roster({
             {!pool.length && <Users />}
           </span>
           <span>
-            {assigned ? '指定范围' : '自动组队'} <ChevronDown size={13} />
+            {spec.includeAll ? '全员参与' : assigned ? '指定范围' : '自动组队'} <ChevronDown size={13} />
             <small>
-              {pool.length} 个候选角色
+              {pool.length} 个{spec.includeAll ? '工作' : '候选'}角色
+              {spec.consultation && ' · 指定问答'}
               {spec.assignments?.length ? ' · ' + spec.assignments.length + ' 项指定' : ''}
             </small>
           </span>
@@ -109,13 +134,23 @@ export function Roster({
         <span className="handoff-line">
           <ArrowRight size={15} />
         </span>
-        {endpoint('reviewer', '交叉审核')}
+        {endpoint(
+          'reviewer',
+          spec.independentReview ? (reviewer || '需重新选择') + ' · 独立审核' : '交叉审核',
+        )}
       </button>
       {open && (
         <Modal name="调整本轮团队" close={() => setOpen(false)}>
-          <p>负责人只会从选中的成员里分配任务，审核员负责独立复核。这里的选择仅适用于本次任务。</p>
+          <p>只影响本轮任务。负责人负责拆分目标，审核员检查交付结果。</p>
           <div className="row modes">
-            <button className={choice ? '' : 'active'} onClick={() => change(undefined)}>
+            <button
+              className={choice ? '' : 'active'}
+              onClick={() => {
+                change(undefined)
+                ask(undefined)
+                requireAll(false)
+              }}
+            >
               自动组队
             </button>
             <button className={choice ? 'active' : ''} onClick={() => change(available)}>
@@ -147,53 +182,160 @@ export function Roster({
               )
             })}
           </div>
-          {(models.length > 1 || !!spec.assignments?.length) && (
-            <details className="model-assignments" open={!!spec.assignments?.length}>
-              <summary>
-                本轮模型分工{bindings.length ? ' · 已指定 ' + bindings.length + ' 个角色' : ''}
-              </summary>
-              <p>只对这一次生效。已指定的成员不会转交其他模型，长期锁定请在团队角色中修改。</p>
-              {participants.map((r) => {
-                const target = bindings.find((a) => a.role === r.id)?.model
-                const available = models.filter((m) => m.skills.includes(r.skill))
-                return (
-                  <label className="row" key={r.id}>
-                    <span>{r.name}</span>
-                    <select
-                      aria-label={r.name + ' 本轮模型'}
-                      disabled={!!r.pin}
-                      value={r.pin || target || ''}
-                      onChange={(e) => place(r.id, e.target.value)}
-                    >
-                      {!r.pin && <option value="">自动路由</option>}
-                      {target && !available.some((m) => m.id === target) && (
-                        <option value={target}>不可用，请重选</option>
-                      )}
-                      {available.map((m) => (
-                        <option value={m.id} key={m.id}>
-                          {r.pin ? '长期锁定 · ' : ''}
-                          {modelName(m)} · L{m.tier}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )
-              })}
-              {pins.length > 0 && (
-                <button className="bare" onClick={() => setPins([])}>
-                  清除本轮指定
-                </button>
-              )}
-              {!matches && <p className="notice">有指定模型不可用，请重选或清除本轮指定。</p>}
-            </details>
-          )}
+          <div className="team-config">
+            {choice && (
+              <div className="team-policy">
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={all}
+                    onChange={(e) => {
+                      requireAll(e.target.checked)
+                      if (!e.target.checked) ask(undefined)
+                    }}
+                  />
+                  每位选中成员都要有任务
+                </label>
+                {candidates.length >= 2 && (
+                  <div className="consult-policy">
+                    <label className="row">
+                      <input
+                        type="checkbox"
+                        checked={!!consultation}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            requireAll(true)
+                            ask({ from: candidates[0].id, to: candidates[1].id })
+                          } else ask(undefined)
+                        }}
+                      />
+                      指定一次成员问答
+                    </label>
+                    {consultation && (
+                      <>
+                        <div className="consult-pair">
+                          {(['from', 'to'] as const).map((side) => (
+                            <label key={side}>
+                              {side === 'from' ? '提问人' : '答复人'}
+                              <select
+                                aria-label={side === 'from' ? '提问人' : '答复人'}
+                                value={consultation[side]}
+                                onChange={(e) => {
+                                  const id = e.target.value
+                                  const other = side === 'from' ? 'to' : 'from'
+                                  ask({
+                                    ...consultation,
+                                    [side]: id,
+                                    [other]:
+                                      id === consultation[other]
+                                        ? consultation[side]
+                                        : consultation[other],
+                                  })
+                                }}
+                              >
+                                {candidates.map((r) => (
+                                  <option key={r.id} value={r.id}>
+                                    {r.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          ))}
+                          <ArrowRight size={15} />
+                        </div>
+                        <small>提问人会先核对，再根据答复交付。至少增加 2 次模型调用。</small>
+                      </>
+                    )}
+                  </div>
+                )}
+                {all && tooMany && (
+                  <small className="notice">
+                    {chosen.length > 6
+                      ? '最多选择 6 名工作成员。'
+                      : '请将调用上限调到至少 ' +
+                        (chosen.length + (consultation ? 4 : 2)) +
+                        ' 次，或减少成员。'}
+                  </small>
+                )}
+              </div>
+            )}
+            {(models.length > 1 || spec.independentReview) && (
+              <div className="team-policy">
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={independent}
+                    onChange={(e) => reserve(e.target.checked)}
+                  />
+                  跨服务商独立审核
+                </label>
+                {independent && (
+                  <small className={reserved ? '' : 'notice'}>
+                    {reserved
+                      ? '由 ' +
+                        reserved +
+                        ' 专职复核。规划、起草与重试只使用其他服务商。按接入渠道分组，Ollama 视为一组。'
+                      : '需两组可用连接且角色锁定不冲突。自定义网关无法核实来源，不参与本模式。'}
+                  </small>
+                )}
+              </div>
+            )}
+            {(models.length > 1 || !!spec.assignments?.length) && (
+              <details className="model-assignments" open={!!spec.assignments?.length}>
+                <summary>
+                  本轮模型分工{bindings.length ? ' · 已指定 ' + bindings.length + ' 个角色' : ''}
+                </summary>
+                <p>只对这一次生效。已指定的成员不会转交其他模型，长期锁定请在团队角色中修改。</p>
+                {participants.map((r) => {
+                  const target = bindings.find((a) => a.role === r.id)?.model
+                  const available = models.filter((m) => m.skills.includes(r.skill))
+                  return (
+                    <label className="row" key={r.id}>
+                      <span>{r.name}</span>
+                      <select
+                        aria-label={r.name + ' 本轮模型'}
+                        disabled={!!r.pin}
+                        value={r.pin || target || ''}
+                        onChange={(e) => place(r.id, e.target.value)}
+                      >
+                        {!r.pin && <option value="">自动路由</option>}
+                        {target && !available.some((m) => m.id === target) && (
+                          <option value={target}>不可用，请重选</option>
+                        )}
+                        {available.map((m) => (
+                          <option value={m.id} key={m.id}>
+                            {r.pin ? '长期锁定 · ' : ''}
+                            {modelName(m)} · L{m.tier}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )
+                })}
+                {pins.length > 0 && (
+                  <button className="bare" onClick={() => setPins([])}>
+                    清除本轮指定
+                  </button>
+                )}
+                {!matches && <p className="notice">有指定模型不可用，请重选或清除本轮指定。</p>}
+              </details>
+            )}
+          </div>
           <div className="row end">
             <button onClick={() => setOpen(false)}>取消</button>
             <button
               className="primary"
-              disabled={!chosen.length || !matches}
+              disabled={
+                !chosen.length || !matches || (independent && !reserved) || (!!choice && all && tooMany)
+              }
               onClick={() => {
-                select(choice, bindings.length ? bindings : undefined)
+                select({
+                  workers: choice,
+                  assignments: bindings.length ? bindings : undefined,
+                  includeAll: !!choice && all,
+                  consultation,
+                  independentReview: independent,
+                })
                 setOpen(false)
               }}
             >
