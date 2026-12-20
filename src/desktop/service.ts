@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
 import { Store } from '../core/store'
+import { editMemory } from '../core/memory'
+import { fingerprint, publicRun, savedFiles, type StoredRun } from '../core/checkpoint'
 import { previewReport, saveReport, reportDirectory } from '../core/report'
 import { Engine, approve, previewShared } from '../core/engine'
 import { checkDisk, checkText, inventory, rootPath } from '../core/files'
@@ -87,7 +89,9 @@ export interface Platform {
   finished: () => void
 }
 let host: Platform
+let focus: Snapshot['focus']
 let widget = false,
+  concealed = false,
   small = false,
   scale = 1,
   login: { id: string; controller: AbortController } | undefined
@@ -104,8 +108,9 @@ function save(r: Run) {
   notify()
 }
 export function snapshot(panel = false): Snapshot {
-  const run = activeId ? db.run(activeId) : undefined
-  const display = { busy: !!current, widget, small, scale }
+  const stored = activeId ? db.run(activeId) : undefined
+  const run: Run | undefined = stored ? publicRun(stored) : undefined
+  const display = { busy: !!current, widget, small, scale, concealed }
   if (panel) {
     // The monitor needs a goal, role names and receipts, never the project paths,
     // selected file bodies, memory, credentials or independent task histories.
@@ -114,10 +119,18 @@ export function snapshot(panel = false): Snapshot {
       run.spec.selected = []
       run.spec.folder = ''
       delete run.spec.reference
+      delete run.spec.memoryIds
       delete run.spec.assignments
       delete run.authorizedModels
       run.memory = undefined
       run.result = ''
+      delete run.error
+      delete run.recovery
+      if (concealed || small) {
+        run.spec.goal = ''
+        run.jobs = run.jobs.map((j) => ({ ...j, task: '', summary: undefined }))
+        run.events = run.events.map((e) => ({ ...e, text: '' }))
+      }
       run.roles = run.roles.map((r) => ({ ...r, duty: '', pin: null }))
     }
     return {
@@ -136,8 +149,11 @@ export function snapshot(panel = false): Snapshot {
   }
   return {
     ...display,
-    projects,
+    projects: projects.map((p) =>
+      p.id === projectId ? p : { id: p.id, name: p.name, root: p.root, memory: '' },
+    ),
     projectId,
+    focus: focus?.runId === run?.id ? focus : undefined,
     profiles,
     keys: db.keys(),
     stats,
@@ -157,6 +173,7 @@ function idle() {
   if (login) throw Error('请先完成或取消连接操作')
 }
 function selectProject(value: string) {
+  focus = undefined
   if (!projects.some((p) => p.id === value)) throw Error('项目不存在')
   projectId = value
   db.put('project', value)
@@ -325,6 +342,11 @@ async function putModel(data: unknown) {
   idle()
   db.atomic(() => {
     if (encrypted || changed || billing !== 'api') db.setKey(p.id, encrypted)
+    if (encrypted || changed) {
+      const generations = db.get<Record<string, string>>('credentialRevisions', {})
+      generations[p.id] = randomUUID()
+      db.put('credentialRevisions', generations)
+    }
     if (changed || old?.model !== p.model || key) delete stats[p.id]
     profiles = [...profiles.filter((x) => x.id !== p.id), p]
     db.put('profiles', profiles)
@@ -342,7 +364,7 @@ function validateContext(id: string, spec: z.infer<typeof requestSchema>) {
       throw Error('引用的交付结果已不可用，请移除引用或重新选择')
   }
 }
-function launch(data: unknown) {
+function prepare(data: unknown, saved?: StoredRun, additional?: number) {
   idle()
   const {
     spec,
@@ -376,8 +398,11 @@ function launch(data: unknown) {
     throw Error('请先确认本地 CLI 的登录方式与扩展权限')
   if (!enabled.length) throw Error('请选择可用模型')
   const invoke = providers(secret, host.transport, host.proxy, host.home)
-  const engine = new Engine({
+  return new Engine({
     base,
+    saved,
+    additional,
+    credentials: db.get('credentialRevisions', {}),
     profiles: enabled,
     roles,
     stats,
@@ -399,6 +424,50 @@ function launch(data: unknown) {
       }
     },
   })
+}
+
+function continueTask(data: unknown, preview: boolean) {
+  idle()
+  const query = z
+    .object({
+      runId: id,
+      additional: z.number().int().min(1).max(37).optional(),
+      consent: z.literal(true).optional(),
+      digest: z.string().length(64).optional(),
+    })
+    .strict()
+    .parse(data)
+  const r = db.run(query.runId)
+  if (!r || r.id !== activeId || r.projectId !== projectId || !r.journal || !r.authorizedModels)
+    throw Error('请选择有保存进度的原任务')
+  if (!preview && !query.consent) throw Error('请先核对并授权续跑')
+  validateContext(projectId, r.spec)
+  const input = previewShared(project(), r.spec)
+  const digest = fingerprint([
+    r.id,
+    r.calls,
+    r.restarts,
+    r.additionalCalls,
+    query.additional,
+    input.digest,
+    r.journal,
+  ])
+  if (!preview && digest !== query.digest) throw Error('续跑内容已变化，请重新确认')
+  const engine = prepare(
+    {
+      project: projectId,
+      models: r.authorizedModels,
+      spec: r.spec,
+      consent: preview || query.consent,
+      sharedDigest: input.digest,
+    },
+    r,
+    query.additional,
+  )
+  if (preview) return { ...input, digest, savedFiles: savedFiles(r) }
+  return launch(engine)
+}
+function launch(engine: Engine) {
   current = engine
   activeId = engine.run.id
   void engine
@@ -422,8 +491,36 @@ async function action(type: string, data: any) {
     case 'main':
       widget = host.display(type, small, scale)
       break
+    case 'locate': {
+      const link = z
+        .object({
+          runId: id,
+          event: z.number().int().nonnegative().optional(),
+          role: roleSchema.shape.id.optional(),
+          files: z.literal(true).optional(),
+        })
+        .strict()
+        .parse(data)
+      const r = db.run(link.runId)
+      if (
+        !r ||
+        r.projectId !== projectId ||
+        r.id !== activeId ||
+        (link.event != null && r.events[link.event]?.kind !== 'message') ||
+        (link.role && !r.roles.some((role) => role.id === link.role))
+      )
+        throw Error('当前任务已切换')
+      focus = { ...link, id: randomUUID() }
+      widget = host.display('main', small, scale)
+      break
+    }
+    case 'conceal':
+      concealed = z.boolean().parse(data)
+      db.put('concealed', concealed)
+      break
     case 'small':
       small = !small
+      db.put('small', small)
       host.display(type, small, scale)
       break
     case 'zoom':
@@ -459,8 +556,12 @@ async function action(type: string, data: any) {
       validateContext(query.project, query.spec)
       return previewShared(project(), query.spec)
     }
+    case 'previewRecovery':
+      return continueTask(data, true)
+    case 'recover':
+      return continueTask(data, false)
     case 'start':
-      return launch(data)
+      return launch(prepare(data))
     case 'previewReport':
     case 'saveReport': {
       const query = z
@@ -543,14 +644,16 @@ async function action(type: string, data: any) {
     }
     case 'memory': {
       idle()
-      const value = checkText(z.string().max(5000).parse(data))
-      project().memory = value
-      db.put('projects', projects)
+      const next = editMemory(project(), data, (key) => db.run(key))
+      const updated = projects.map((p) => (p.id === next.id ? next : p))
+      db.put('projects', updated)
+      projects = updated
       break
     }
     case 'run': {
       idle()
       if (data && db.run(id.parse(data))?.projectId !== projectId) throw Error('无效的历史记录')
+      focus = undefined
       activeId = data || ''
       break
     }
@@ -586,6 +689,9 @@ async function action(type: string, data: any) {
         db.put('profiles', profiles)
         db.put('stats', stats)
         db.setKey(key)
+        const generations = db.get<Record<string, string>>('credentialRevisions', {})
+        delete generations[key]
+        db.put('credentialRevisions', generations)
       })
       break
     }
@@ -672,6 +778,8 @@ export function initService(platform: Platform) {
   roles = db.get('roles', defaults)
   stats = db.get('stats', {})
   scale = db.get('scale', 1)
+  small = db.get('small', false)
+  concealed = db.get('concealed', false)
 
   for (const p of profiles) void checkModel(p)
 }
@@ -695,7 +803,10 @@ export function getStore() {
 }
 export async function dispatch(panel: boolean, type: string, data: unknown) {
   try {
-    if (panel && !['main', 'small', 'zoom', 'widget', 'pause', 'resume', 'stop'].includes(type))
+    if (
+      panel &&
+      !['main', 'locate', 'conceal', 'small', 'zoom', 'widget', 'pause', 'resume', 'stop'].includes(type)
+    )
       throw Error('监视器无此权限')
     return { ok: true, value: await action(type, data) }
   } catch (e) {
