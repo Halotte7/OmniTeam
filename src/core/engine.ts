@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { cleanStep, fingerprint, restart, savedFiles, scope, type StoredRun } from './checkpoint'
 import {
   live,
+  callLimit,
   eligibleRoles,
+  maxAssignments,
+  validConsultation,
   assignmentsMatch,
   isWorker,
   modelName,
@@ -14,6 +19,8 @@ import {
   type Role,
   type Job,
   type Message,
+  type Activity,
+  type Exchange,
   type Change,
   type Stage,
   type Stats,
@@ -22,9 +29,11 @@ import {
   type Charge,
   type Receipt,
 } from '../shared'
-import { choose, record, totals, complexity, estimate, ConnectionBlocked } from './router'
+import { family, reviewBoundary, withinBoundary } from './team'
+import { choose, record, totals, complexity, estimate, ConnectionBlocked, RetryLater } from './router'
 import { applyChanges, checkPath, checkText, proposals, safeAuto, snapshot } from './files'
 import { Workspace } from './workspace'
+import { selectedMemory } from './memory'
 import {
   answer,
   context,
@@ -48,7 +57,10 @@ export type Setup = {
   stats: Record<string, Stats>
   base: string
   invoke: Invoke
-  save: (r: Run) => void
+  save: (r: StoredRun) => void
+  saved?: StoredRun
+  additional?: number
+  credentials?: Record<string, string>
   git?: boolean
   expectedContext?: string
 }
@@ -58,7 +70,7 @@ export type Setup = {
 function sharedInput(project: Project, spec: RequestSpec) {
   checkText(spec.goal)
   if (spec.reference) checkText(spec.reference.text)
-  const memory = spec.useMemory ? checkText(project.memory) : ''
+  const memory = selectedMemory(project, spec)
   const source = snapshot(project.root, spec.selected)
   const ctx = context({ spec }, memory, source)
   const digest = createHash('sha256')
@@ -85,7 +97,8 @@ export function approve(run: Run, project: Project, accept: boolean) {
 }
 const describe = (e: unknown) => (e instanceof Error ? e.message.slice(0, 300) : '运行出错')
 export class Engine {
-  readonly run: Run
+  readonly run: StoredRun
+  private origins = new Map<string, number>()
   private ctrl = new AbortController()
   private cancelled = false
   private waiting = new Set<() => void>()
@@ -94,6 +107,7 @@ export class Engine {
   private ws!: Workspace
   private drafts = new Map<string, Change[]>()
   private blocked = new Set<string>()
+  private delayed = new Set<string>()
   private roles: Role[]
   private team: Role[]
   private maxJobs: number
@@ -122,8 +136,19 @@ export class Engine {
     this.role('leader')
     this.role('reviewer')
     if (!this.team.length) throw Error('请启用一个有匹配模型的工作角色')
-    this.maxJobs = Math.min(6, spec.calls - 2)
+    if (!validConsultation(spec)) throw Error('指定问答需要两位不同的工作成员，且已选择全员参与')
+    this.maxJobs = maxAssignments(spec.calls, !!spec.consultation)
+    if (spec.consultation && this.team.length > this.maxJobs)
+      throw Error('指定问答需在全员参与的基础上额外预留两次调用')
+    if (spec.includeAll && (!spec.workers?.length || this.team.length > this.maxJobs))
+      throw Error('全员参与需要明确选择 1 至 6 个工作角色，并为规划和审核预留调用次数')
+    const reviewerFamily = spec.independentReview
+      ? reviewBoundary(this.roles, profiles, spec)
+      : undefined
+    if (spec.independentReview && !reviewerFamily)
+      throw Error('无法保留独立审核通道。请检查本轮模型、角色锁定和预算。')
     this.run = {
+      reviewerFamily,
       id: randomUUID(),
       projectId: project.id,
       created: Date.now(),
@@ -139,6 +164,26 @@ export class Engine {
       models: profiles.filter((p) => p.enabled).map(modelName),
       authorizedModels: profiles.filter((p) => p.enabled).map((p) => p.id),
       roles: this.roles,
+    }
+    const signature = scope(this.run, project, input.digest, profiles, opt.credentials)
+    if (!opt.saved && opt.additional != null) throw Error('新任务不允许追加续跑授权')
+    if (!opt.saved) this.run.journal = { scope: signature, steps: [] }
+    else {
+      if (opt.saved.projectId !== project.id || fingerprint(opt.saved.spec) !== fingerprint(spec))
+        throw Error('原任务与当前授权不匹配')
+      this.run = restart(opt.saved, signature, opt.additional)
+      // Validate every proposed path, including new files not in the input digest,
+      // before opening a fresh workspace or sending any new requests.
+      for (const file of savedFiles(this.run)) this.edits([file], 'system')
+      for (const j of this.run.jobs.filter((j) => j.state === 'done')) {
+        const step = this.run.journal!.steps.findLast(
+          (s) => s.job === j.id && (s.action === 'work' || s.action === 'clarify'),
+        )
+        if (!step) throw Error('已完成的子任务缺少记录')
+        const d = draft.parse(step.data)
+        if (d.ask || d.message !== j.summary) throw Error('子任务交付与保存记录不一致')
+        this.drafts.set(j.id, this.edits(d.files, j.role))
+      }
     }
   }
   private role(id: string) {
@@ -157,8 +202,23 @@ export class Engine {
     job?: string,
     charge?: Charge,
     route?: Message['route'],
+    waitUntil?: number,
   ) {
-    this.run.events.push({ at: Date.now(), kind, from, to, text, job, charge, route })
+    this.run.events.push({ at: Date.now(), kind, from, to, text, job, charge, route, waitUntil })
+    this.save()
+  }
+  // The sender and job identify the originating request even with simultaneous
+  // calls by the same role. Planning assignments all share the plan receipt.
+  private send(exchange: Exchange, from: string, to: string, text: string, job?: string) {
+    const originJob = exchange === 'assignment' ? undefined : job
+    const sourceCall = this.origins.get(from + '/' + (originJob ?? ''))
+    if (
+      this.run.events.some(
+        (e) => e.exchange === exchange && e.sourceCall === sourceCall && e.job === job,
+      )
+    )
+      return
+    this.run.events.push({ at: Date.now(), kind: 'message', exchange, from, to, text, job, sourceCall })
     this.save()
   }
   private stage(stage: Stage) {
@@ -202,14 +262,35 @@ export class Engine {
     parse: (v: unknown) => T,
     shape: Record<string, unknown>,
     job?: Job,
+    activity?: Activity,
   ) {
     const { run } = this,
-      { profiles, stats, invoke } = this.options
+      { stats, invoke } = this.options
+    const profiles = this.options.profiles.filter((p) => withinBoundary(p, role, run.reviewerFamily))
+    const action =
+      activity ??
+      (job
+        ? 'work'
+        : run.stage === 'reviewing'
+          ? 'review'
+          : run.stage === 'revising'
+            ? 'revise'
+            : run.stage === 'negotiating'
+              ? 'arbitrate'
+              : 'plan')
+    const key = fingerprint([action, role.id, job?.id, run.revision, instruction, extra])
+    const origin = role.id + '/' + (job?.id ?? '')
+    const prior = run.journal?.steps.find((s) => s.key === key)
+    if (prior) {
+      await this.gate()
+      this.origins.set(origin, prior.sequence)
+      return parse(prior.data)
+    }
     const excluded = new Set<string>()
     let last = ''
     for (let n = 0; n < 3; n++) {
       await this.gate()
-      if (run.calls >= run.spec.calls) throw Error('已达到调用次数上限。' + last)
+      if (run.calls >= callLimit(run)) throw Error('已达到调用次数上限。' + last)
       const text = prompt(
         role,
         this.ctx,
@@ -222,7 +303,33 @@ export class Engine {
       const pick =
         choose(profiles, stats, role, target, text, free, new Set([...excluded, ...this.blocked])) ??
         choose(profiles, stats, role, target, text, free, this.blocked)
-      if (!pick) throw Error('无可用模型，请检查预算、冷却状态或能力配置。' + last)
+      if (!pick) {
+        const now = Date.now()
+        const soon = profiles.flatMap((p) => {
+          const until = stats[p.id]?.blockedUntil
+          return this.delayed.has(p.id) &&
+            until > now &&
+            until <= now + 90000 &&
+            choose([p], stats, role, target, text, free, this.blocked, until)
+            ? [until]
+            : []
+        })
+        if (!soon.length) throw Error('无可用模型，请检查预算、冷却状态或能力配置。' + last)
+        const until = Math.min(...soon)
+        this.event(
+          'status',
+          'system',
+          role.id,
+          '服务繁忙，' + Math.ceil((until - now) / 1000) + ' 秒后重试',
+          job?.id,
+          undefined,
+          undefined,
+          until,
+        )
+        await delay(Math.max(1, until - Date.now()), undefined, { signal: this.ctrl.signal })
+        n--
+        continue
+      }
       const { p, reserve } = pick
       const billing = services[p.provider][1]
       const sequence = ++run.calls
@@ -235,15 +342,38 @@ export class Engine {
         (n ? '重试 · ' : '') + '需求 L' + target + ' → L' + p.tier + ' · ' + modelName(p),
         job?.id,
         undefined,
-        { sequence, model: modelName(p), billing, level: target, tier: p.tier, retry: n },
+        {
+          sequence,
+          model: modelName(p),
+          billing,
+          level: target,
+          tier: p.tier,
+          retry: n,
+          activity: action,
+          family: family(p.provider),
+        },
       )
       const start = Date.now()
       let received: Receipt | undefined,
+        retryAt = 0,
         ok = false
       try {
-        received = await invoke(p, text, this.ctrl.signal, shape)
+        this.ctrl.signal.throwIfAborted()
+        received = await invoke(p, text, this.ctrl.signal, shape, run.spec.timeoutMinutes)
         this.ctrl.signal.throwIfAborted()
         const result = decode(received.text, parse)
+        this.origins.set(origin, sequence)
+        run.journal!.steps.push({
+          key,
+          action,
+          job: job?.id,
+          sequence,
+          data: cleanStep(result),
+          path:
+            action === 'discuss' || action === 'arbitrate'
+              ? (extra as { path: string }).path
+              : undefined,
+        })
         ok = true
         return result
       } catch (e) {
@@ -251,13 +381,26 @@ export class Engine {
         last = describe(e)
         excluded.add(p.id)
         this.event('issue', 'system', role.id, modelName(p) + ' · ' + last, job?.id)
+        if (e instanceof RetryLater) {
+          retryAt = Date.now() + e.waitMs
+          this.delayed.add(p.id)
+        }
         if (e instanceof ConnectionBlocked) {
           this.blocked.add(p.id)
           if (!choose(profiles, stats, role, target, text, free, this.blocked)) throw e
         }
       } finally {
         const ms = Date.now() - start
-        if (!this.ctrl.signal.aborted) stats[p.id] = record(stats[p.id], ok, ms)
+        if (!this.ctrl.signal.aborted) {
+          const updated = record(stats[p.id], ok, ms)
+          if (this.delayed.has(p.id))
+            updated.blockedUntil = Math.max(
+              updated.blockedUntil,
+              retryAt,
+              stats[p.id]?.blockedUntil ?? 0,
+            )
+          stats[p.id] = updated
+        }
         run.reserved = Math.max(0, run.reserved - reserve)
         const charge: Charge = {
           sequence,
@@ -287,56 +430,88 @@ export class Engine {
     const peers = this.run.jobs.filter((j) => job.deps.includes(j.id))
     const data = {
       job: job.task,
-      team: this.roles.map((r) => r.id),
+      team: this.roles.filter((r) => !this.run.reviewerFamily || r.id !== 'reviewer').map((r) => r.id),
       upstream: peers.map((j) => ({
         from: j.role,
         summary: j.summary,
         files: this.drafts.get(j.id)?.map(({ path, content }) => ({ path, content })),
       })),
     }
-    const parse = (v: unknown) => {
+    const parse = (v: unknown, final = false) => {
       const d = draft.parse(v)
       if (d.ask) {
+        if (final) throw Error('已答复，请完成任务，不再提问')
         if (d.ask.to === role.id) throw Error('请选择其他成员回答问题')
+        if (!data.team.includes(d.ask.to)) throw Error('请选择本轮可协作的成员，独立审核员不能参与起草')
         this.role(d.ask.to)
       }
       return { ...d, changes: this.edits(d.files, role.id) }
     }
-    let d = await this.ask(
-      role,
-      job.level,
-      writing(this.run),
-      data,
-      parse,
-      draftShape(
-        this.run.spec.allowFiles,
-        data.team.filter((id) => id !== role.id),
-      ),
-      job,
-    )
-    if (d.ask) {
-      const peer = this.role(d.ask.to)
-      this.event('message', role.id, peer.id, d.ask.question, job.id)
+    // An explicitly requested check is one real question and one answer.
+    // Only the first planned assignment of that role opens the exchange.
+    const pair = this.run.spec.consultation
+    const required =
+      pair?.from === role.id && this.run.jobs.find((j) => j.role === role.id)?.id === job.id
+    let d: ReturnType<typeof parse> | undefined
+    let query: ReturnType<typeof parse>['ask']
+    if (required) {
+      const peer = this.role(pair.to)
+      const q = await this.ask(
+        role,
+        job.level,
+        'Ask your colleague ' +
+          peer.name +
+          ' (' +
+          peer.id +
+          ') one concrete question that will help verify your deliverable. Ask about a specific constraint, number or design decision. Do not answer or draft yet. Return a JSON object with one string field message containing only the question.',
+        { ...data, colleague: peer.id },
+        (v) => answer.parse(v),
+        answerShape,
+        job,
+        'consult',
+      )
+      query = { to: peer.id, question: q.message }
+    } else {
+      d = await this.ask(
+        role,
+        job.level,
+        writing(this.run),
+        data,
+        parse,
+        draftShape(
+          this.run.spec.allowFiles,
+          data.team.filter((id) => id !== role.id),
+        ),
+        job,
+      )
+      query = d.ask
+    }
+    if (query) {
+      const peer = this.role(query.to)
+      this.send('question', role.id, peer.id, query.question, job.id)
       const a = await this.ask(
         peer,
         1,
         'Answer the colleague directly. Return a JSON object with one string field message containing your answer.',
-        { from: role.name, question: d.ask.question, task: job.task },
+        { from: role.name, question: query.question, task: job.task },
         (v) => answer.parse(v),
         answerShape,
         job,
+        'answer',
       )
-      this.event('message', peer.id, role.id, a.message, job.id)
+      this.send('answer', peer.id, role.id, a.message, job.id)
       d = await this.ask(
         role,
         job.level,
         writing(this.run, true),
-        { ...data, question: d.ask.question, response: a.message },
-        parse,
+        { ...data, question: query.question, response: a.message },
+        (v) => parse(v, true),
         draftShape(this.run.spec.allowFiles),
         job,
+        'clarify',
       )
     }
+    if (!d) throw Error('成员未提交完整交付')
     await this.gate()
     this.drafts.set(job.id, d.changes)
     if (d.changes.length) await this.ws.draft(d.changes)
@@ -345,7 +520,7 @@ export class Engine {
     job.ended = Date.now()
     job.state = 'done'
     const recipients = this.run.jobs.filter((j) => j.deps.includes(job.id)).map((j) => j.role)
-    this.event('message', role.id, recipients.join(',') || 'reviewer', d.message, job.id)
+    this.send('handoff', role.id, [...new Set(recipients)].join(',') || 'reviewer', d.message, job.id)
   }
   private async schedule() {
     const { jobs, spec } = this.run
@@ -390,8 +565,10 @@ export class Engine {
   }
   private async merge() {
     const groups = new Map<string, Change[]>()
-    for (const d of this.drafts.values())
-      for (const c of d) {
+    // Deterministic candidate order makes negotiation resumable when concurrent
+    // jobs finish in a different order after an interruption.
+    for (const j of this.run.jobs)
+      for (const c of this.drafts.get(j.id) ?? []) {
         const list = groups.get(c.path.toLowerCase()) ?? []
         if (!list.some((x) => x.content === c.content)) list.push(c)
         groups.set(c.path.toLowerCase(), list)
@@ -406,15 +583,20 @@ export class Engine {
       const arbiter =
         this.roles.find((r) => r.id === 'architect' && !group.some((c) => c.author === r.id)) ??
         this.role('leader')
-      this.event(
-        'status',
-        'system',
-        arbiter.id,
-        '发现 ' + path + ' 的 ' + group.length + ' 份不同提案，提交仲裁',
-      )
+      const decided = this.run.journal?.steps.some((s) => s.action === 'arbitrate' && s.path === path)
+      if (!decided)
+        this.event(
+          'status',
+          'system',
+          arbiter.id,
+          '发现 ' + path + ' 的 ' + group.length + ' 份不同提案，提交仲裁',
+        )
       const candidates = group.map(({ content, author }) => ({ content, author }))
       let advice = ''
-      if (this.run.spec.calls - this.run.calls >= 3) {
+      if (
+        (!decided && callLimit(this.run) - this.run.calls >= 3) ||
+        this.run.journal?.steps.some((s) => s.action === 'discuss' && s.path === path)
+      ) {
         const owner = this.role(group[0].author)
         advice = (
           await this.ask(
@@ -424,9 +606,11 @@ export class Engine {
             { path, candidates },
             (v) => answer.parse(v),
             answerShape,
+            undefined,
+            'discuss',
           )
         ).message
-        this.event('message', owner.id, arbiter.id, advice)
+        this.send('proposal', owner.id, arbiter.id, advice)
       }
       const decision = await this.ask(
         arbiter,
@@ -443,7 +627,7 @@ export class Engine {
         },
         draftShape(true),
       )
-      this.event('message', arbiter.id, 'reviewer', decision.message)
+      this.send('decision', arbiter.id, 'reviewer', decision.message)
       this.run.changes.push(...decision.files)
     }
   }
@@ -466,13 +650,21 @@ export class Engine {
         },
         reviewShape,
       )
-      this.event('message', 'reviewer', verdict.approved ? 'user' : 'leader', verdict.feedback)
+      this.send(
+        verdict.approved ? 'approval' : 'feedback',
+        'reviewer',
+        verdict.approved ? 'user' : 'leader',
+        verdict.feedback,
+      )
       if (verdict.approved) {
         run.result = verdict.delivery.trim() || verdict.feedback
         run.memory = verdict.memory
         return
       }
-      if (i === 2) throw Error('两轮修订后仍未通过审核，未写入项目')
+      if (i === 2) {
+        delete run.journal
+        throw Error('两轮修订后仍未通过审核，未写入项目')
+      }
       run.revision = i + 1
       this.stage('revising')
       const repair = await this.ask(
@@ -496,7 +688,7 @@ export class Engine {
       run.changes = repair.files
       amendment = repair.message
       if (repair.files.length) await this.ws.draft(repair.files)
-      this.event('message', 'leader', 'reviewer', amendment)
+      this.send('revision', 'leader', 'reviewer', amendment)
     }
   }
   async start() {
@@ -505,29 +697,47 @@ export class Engine {
     this.save()
     try {
       await this.gate()
-      this.ws = await Workspace.create(base, run.id, this.source, git, this.ctrl.signal)
+      this.ws = await Workspace.create(base, run.id, this.source, git, this.ctrl.signal, !!run.restarts)
+      if (run.restarts) {
+        this.event(
+          'status',
+          'system',
+          'user',
+          '已确认续跑，复用 ' +
+            run.journal!.steps.length +
+            ' 份已校验回复' +
+            (this.options.additional
+              ? '。本次批准追加 ' +
+                this.options.additional +
+                ' 次，总上限 ' +
+                callLimit(run) +
+                ' 次，API 预算不变。'
+              : '，沿用已授权上限。'),
+        )
+        for (const files of this.drafts.values()) if (files.length) await this.ws.draft(files)
+      }
       await this.gate()
       this.event(
         'status',
         'system',
         'user',
-        this.ws.versioned ? '已创建私有 Git 快照' : '未检测到 Git，使用独立目录',
+        this.ws.versioned ? '已创建私有 Git 快照' : '使用独立草稿目录，未生成 Git 历史',
       )
       const plan = await this.ask(
         this.role('leader'),
         complexity(run.spec.goal),
-        planner(this.team, this.maxJobs),
+        planner(this.team, this.maxJobs, run.spec.includeAll),
         {
           team: this.team.map(({ id, duty }) => ({ id, duty })),
           allowFiles: run.spec.allowFiles,
           folder: run.spec.folder,
         },
-        (v) => validatePlan(v, this.team, this.maxJobs),
+        (v) => validatePlan(v, this.team, this.maxJobs, run.spec.includeAll),
         planShape(this.team, this.maxJobs),
       )
-      run.jobs = plan.jobs.map((j) => ({ ...j, state: 'queued' }))
-      this.event('message', 'leader', 'team', plan.strategy)
-      for (const j of run.jobs) this.event('message', 'leader', j.role, j.task, j.id)
+      if (!run.jobs.length) run.jobs = plan.jobs.map((j) => ({ ...j, state: 'queued' }))
+      this.send('strategy', 'leader', 'team', plan.strategy)
+      for (const j of run.jobs) this.send('assignment', 'leader', j.role, j.task, j.id)
       this.stage('working')
       await this.schedule()
       await this.merge()
@@ -535,8 +745,11 @@ export class Engine {
       await this.gate()
       run.commit = await this.ws.finish(run.changes)
       await this.gate()
+      delete run.journal
       if (run.changes.length) {
-        if (run.spec.mode === 'auto' && safeAuto(run.changes)) {
+        if (!run.restarts && run.spec.mode === 'auto' && safeAuto(run.changes)) {
+          // A crash during the write must never offer to replay that operation.
+          this.save()
           run.delivery = { at: applyChanges(project.root, run.changes), source: 'auto' }
           this.event('status', 'system', 'user', '已自动投递低风险的新文本')
         } else {

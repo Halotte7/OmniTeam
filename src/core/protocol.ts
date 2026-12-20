@@ -28,10 +28,12 @@ export const review = z.object({
   delivery: z.string().max(9000).refine(substantive),
   memory: z.string().max(1500).refine(substantive).default(''),
 })
-export function validatePlan(data: unknown, team: Role[], max: number) {
+export function validatePlan(data: unknown, team: Role[], max: number, includeAll = false) {
   const plan = z.object({ strategy: note, jobs: z.array(work).min(1).max(max) }).parse(data)
   const ids = new Set(plan.jobs.map((j) => j.id))
   if (ids.size !== plan.jobs.length) throw Error('任务 ID 重复')
+  if (includeAll && team.some((r) => !plan.jobs.some((j) => j.role === r.id)))
+    throw Error('Assign a job to every selected role: ' + team.map((r) => r.id).join(', '))
   const finished = new Set<string>()
   for (const j of plan.jobs) {
     if (!team.some((r) => r.id === j.role)) throw Error('角色不在可用团队中')
@@ -84,9 +86,11 @@ export function prompt(role: Role, ctx: string, instruction: string, extra: unkn
     'Be specific to the actual goal. Write the JSON object now.',
   ].join('\n')
 }
-export function planner(team: Role[], max: number) {
+export function planner(team: Role[], max: number, includeAll = false) {
   return (
-    'Plan the smallest useful team of 1 to ' +
+    (includeAll
+      ? 'Assign at least one concrete job to EVERY listed role. Plan ' + team.length + ' to '
+      : 'Plan the smallest useful team of 1 to ') +
     max +
     ' tasks. Choose from ' +
     team.map((r) => r.id).join(', ') +
