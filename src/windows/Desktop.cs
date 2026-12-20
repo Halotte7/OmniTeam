@@ -136,7 +136,7 @@ namespace OmniTeam {
                 if(closing)return;
                 if(!verify&&!failed&&running&&e.CloseReason==CloseReason.UserClosing){
                     var choice=MessageBox.Show(main,
-                      "团队仍在工作。要停止任务并退出吗？\n\n选择“否”可最小化并继续运行。已发出的请求可能仍计入用量。",
+                      "团队仍在工作。要立即停止并退出吗？\n\n“是”会取消在途请求，已用额度可能无法退回。\n“否”会最小化并继续工作。\n要收齐答复后再退出，请选“取消”，在任务页点击“暂存”。",
                       "OmniTeam",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
                     if(choice!=DialogResult.Yes){
                         e.Cancel=true;
@@ -293,7 +293,7 @@ namespace OmniTeam {
             var area=Screen.FromControl(first?main:current).WorkingArea;
             double dpi;
             using(var g=current.CreateGraphics())dpi=g.DpiX/96.0;
-            int width=(int)Math.Round((small?328:370)*scale*dpi),height=(int)Math.Round((small?72:512)*scale*dpi);
+            int width=(int)Math.Round((small?306:356)*scale*dpi),height=(int)Math.Round((small?62:470)*scale*dpi);
             int x=first?area.Right-width-20:current.Right-width, y=first?area.Top+60:current.Top;
             if(first&&File.Exists(posFile)){
                 try{
