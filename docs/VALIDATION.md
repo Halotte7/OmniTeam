@@ -1,6 +1,113 @@
-# v0.4.0 verification notes · 验证记录
+# Windows verification · Windows 实测记录
 
-Preview tested on Windows 11 x64 with Node.js 24, Git for Windows, Microsoft Edge WebView2 and an installed Codex CLI. These are observations from development runs. Model outputs and timing vary. No response simulator is shipped in the application.
+## 0.5.0 · 从自主协商到隔日交付
+
+在 Windows 11 x64 的隔离项目中实测。下表中的目标、规则和数字是用于公开验收的示例。真实调用经官方 Codex CLI 的 ChatGPT 订阅和临时运行的本机 Ollama 完成。没有调用付费 API。客户端没有保留账号信息或额度数值作为公开证据。不同模型可能选择别的同事、直接给出结论，或者达不到验收条件。
+
+The live checks use public examples in fresh Windows profiles. The reviewer is a separate role. In these runs it shared the leader’s provider. A separate controlled test covers provider separation. No paid API account participated in the live runs. No simulated conversation is included in the application.
+
+### 真实模型 · Live runs
+
+| 输入和实际结果 | Requests and handoffs | Reported input / output tokens |
+| --- | --- | --- |
+| [只给业务目标](media/goal-only-receipts.json)。未要求讨论，未指定角色。审核员要求把公示中的电量统一为两位小数。负责人直接修订并送回复核。 | 5 Codex calls, 6 messages. No optional questions. | 69,440 / 1,057 |
+| [核清两个争议](media/autonomy-receipts.json)。目标要求核实单位和计费顺序，没有指定提问者、答复者或模型分工。审核退回本地初稿后，负责人先问研究员，再把已核实的数值带给分析员。 | 8 Codex calls and 1 local Qwen draft, 10 messages. Codex handled both questions and their replies. | 115,733 / 1,438 |
+| [修订策略调整前 · 混合团队](media/final-team-receipts.json)。Codex 规划并审核，Qwen 起草。交付含 62 个非空白字符，业务目标未要求讨论，团队直接完成。 | 2 Codex calls, 1 local Qwen call, 4 messages. No optional questions. | 28,455 / 623 |
+| [混合团队 · 模型切换](media/reviewed-team-receipts.json)。研究员先核计费，审核退回后负责人再核单位。两次都自行选择分析员。第 3 次调用未通过内容核验，重试才产生答复。 | 9 successful Codex calls and 1 failed local attempt. Two pairs of questions and answers, one during drafting and one during revision. | 129,655 / 1,369 |
+| [混合团队 · 只给目标](media/direct-team-receipts.json)。Qwen 起草，审核员识别出依据中的三位小数与两位显示规则不一致。负责人直接修订，复核通过。 | 4 Codex calls and 1 local Qwen call. No optional questions. | 56,529 / 1,176 |
+
+以上任务各自使用空目录。项目内的 `PV = 光伏` 术语找到了电价和计费规则。预览同时保留通用显示约束，未选中仅供内部查阅的采购日期或无关的车库通知。电量原值为 1.875 kWh，公示保留 **1.88 kWh**。按原值乘以每千瓦时 1.20 元，得到 **2.25 元**。脚本在审批前检查目录为空，审批后读回 `meter.txt`，与完整提案比较。上述数字只验证题设计算，无法证明电表的真实性。
+
+The [memory preview](media/recall.png), [first question](media/relay.png) and [review thread](media/handoffs.png) come from the mixed run. The [two-window view](media/coordination.png) shows the second question alongside the first reply. Each message links to a successful receipt. The original draft was produced by Qwen2.5 1.5B through Ollama 0.40.25. The reviewer requested evidence of both checks and removal of a drafting note. Each decision to ask, answer or revise came from a model. The test did not set workers, assign models to roles or select a question pair. The user goal in that run **did** request two checks. The goal-only run requested neither.
+
+The first two recordings are from an early 0.5.0 candidate. The third used a later candidate with the first local character checks. The last two use the same build, immediately before the memory performance change. All five traces predate the final memory cache. The release reuses in-memory word counts, generates explanations on demand and also checks for missing single-file deliverables. A development run received model approval for a notice containing 103 non-whitespace characters despite a limit of 100. The test stopped before any project write. The release recognises a narrow set of Chinese whole-file limits and checks them locally. In another run the local check caught 110 characters. Two consultation replies corrected the disputed facts but the reviewer still found inconsistent precision. That run stopped before delivery. A local correction now leaves room for two reviewer corrections within the original spending and call limits.
+
+**模型切换示例的实际顺序有偏差。** 同一目标在新构建中先由研究员向分析员核实计费，再由负责人补核单位。与目标中“先换算、再核计费”的同事核实顺序不完全一致。审核员最终认可了两处核实和成稿内容。自动模式依据模型判断是否求证、何时求证，不能保证自然语言中的流程顺序。严格的顺序要求仍需核对记录。第 3 次调用由本机 Qwen 处理，复述了原题。系统计入这次用量，保留分析员角色，换到已授权的 Codex，只有第 4 次调用才产生有效答复。该次运行的 9 份有效回复均来自 Codex。实际交付 50 个非空白字符。
+
+Receipts include worker and UI hashes. Counts include repeated context and reported usage from failed attempts. Subscription token counts do not reveal quota remaining or fees. A development run reached a four-minute timeout on a small local model. The released worker reads Ollama progress without saving incomplete messages and rejects repeated output. Hardware and model quality still matter.
+
+### 发布程序上的本机模型 · Local-only release check
+
+在没有订阅连接和 API 连接的临时项目中，使用发布程序连接本机 Ollama 和 Qwen2.5 1.5B。目标只提到 ORBIT 和输出文件名，未给出问候语。项目保存了术语 `ORBIT = 星环`、星环的正式问候语、一条仅供手动共享的旧值，以及一条无关的仓库通知。授权页仅包含术语和正式问候语。
+
+较早版本中模型找到了答案，但只写在工作摘要里，审核员也错误地通过了空文件列表。新版会检查明确指定的单一文本交付。实测中规划、分析、设计、负责人补稿、审核共 **5 次本地调用**，模型报告输入 3,391、输出 307 Token。挂件无权批准。主窗口批准前目标文件不存在，批准后读回的 `greeting.txt` 与提案逐字一致，去除两端空白后的内容为 `Hello OmniTeam`。这次各角色共用一个本地模型。随后工作台的“核对争议”示例补上了具体文件和字数要求。对照两次打包，负责协作、检索、审核和写入的 `worker.cjs` 校验值相同。
+
+The [native local test](../scripts/local-window.mjs) uses an empty profile and no paid or subscription accounts. It checks the selected IDs, consent preview, monitor permissions, billing category, the absence of a project file before approval and its exact bytes after approval.
+
+### 隔日恢复 · Across a change of date
+
+**真实订阅跨日续跑。** 在本机时间 12 月 20 日 17:49:26 用早期 0.5.0 暂存图书馆席位任务。保存计划及分析员的文件草稿后，另给项目增加一条“下月新增 20 席”的记忆，切到另一个项目并退出。用发布版本对应的界面和工作进程，在隔离的 Windows 原生调试窗口重开，23:56 只读检查仍为 2 次调用。12 月 21 日 00:01:02 从跨项目待办确认续跑。原先 3 条记忆和两份回复、消息、授权范围均匹配。未带入新计划、车库通知或手动共享的内审记录。全程使用系统实际时间，没有重启电脑。
+
+[续跑预览](media/resume.png) · [调用与交付回执](media/overnight-receipts.json)。只新增一次 Codex 审核。目录在批准前为空，00:01:28 批准后读回 `seats.txt`，与先前准备的内容一致，东区 28 席加西区 14 席得到 **42**。暂存至确认间隔 6 小时 11 分 35.664 秒。累计有效工作时长从 49.383 秒增至 75.431 秒。共 3 次订阅调用，报告输入 41,243、输出 317 Token。
+
+A real Codex task was saved before the local date changed and resumed in a later build after midnight. The new host restored two replies and their original authorization scope from SQLite. It issued only the review request after confirmation. The manual write was a separate action. The test covers application restart, a build change and the local date boundary. A system reboot and power loss were outside this test.
+
+**四名成员在等待答复时暂停。** 另两项受控测试分别从本机 18:12:33 和 19:46:29 持续暂停到次日 00:00:59 和 00:01:06，间隔约 5 小时 48 分和 4 小时 14 分。第二次使用与发布包一致的工作进程。暂停期间调用数停留在 5，事件与有效用时均无变化。通过挂件接口暂存后重开工作进程，测试程序重新确认，下一批四个请求都对应原来的提问。两项测试分别补完余下 35 次调用，各自核对了 46 条交接和 8 份文件。
+
+**协商中的回复跨过午夜。** 从 20:01:08 开始，六个子任务使用本机测试服务，最多四项并行。23:53:55 通过挂件接口发出暂存请求时，最后一处文件冲突的讨论尚未返回。次日 00:06:09 收齐第 34 份回复，累计有效工作 4 小时 5 分 1.813 秒。重开独立工作进程，先检查缺少确认时无法继续。确认后复用 7 处决定与第 8 处建议，只补 6 次调用，包含最后一处仲裁和两轮修订。全程 40 次请求，核对 46 条交接与 8 份文件。与实际订阅测试分开，该组的回答来自受控服务。7,336 次状态读取的第 95 百分位为 4.3 毫秒。
+
+### 可重复的受控测试 · Controlled tests
+
+- Windows 下 TypeScript 检查及 **136 项测试**通过。测试包括多层转询、问题回到原提问者、失败后另选成员、禁用协商、并发时的次数预留、每步中断复用、输入撤回和跨项目隔离。本机核验测试覆盖连续两轮超限、次数耗尽和修订中暂存再恢复。针对“本机拒绝一次、审核要求两次修订、中途两次咨询”的路径，在第 1–12 份有效回复后逐一重开 SQLite，得到相同的交接记录和审批稿。修订合计最多三次，不能突破原始调用与费用上限。
+- [记忆检索基准](../scripts/recall-benchmark.ts)覆盖校园、仓储、媒体三个独立示例项目，共 135 条记录和 132 条人工标注的中英文查询。必需条目命中 122/123，共 166 次补充选择，1 次无关选择。130/132 个查询命中全部必需项且没有误选。两处偏差分别是没把“交通费用”推断为“停车费”，以及通用的 supplier 命中了无关政策。前两组用于调优，后增加的媒体组为 26/26。这些结果不代表通用准确率。检索只在项目内做词项匹配和一跳别名扩展。
+- 在这台机器上连续改变目标，测量 60 条长记忆时的检索开销。每项使用 25 个样本。每次使用新记忆对象并生成匹配理由，中位数为 47.52 毫秒。复用同一项目对象后，打开选择器所需的匹配与解释计算为 10.06 毫秒，只取授权顺序所需的计算为 0.59 毫秒。计时只覆盖检索函数，未计入窗口绘制、磁盘访问或模型响应。每次都比较了完整解释和入选顺序。
+- The desktop continuity check used a loopback service to exercise three nested question/answer pairs. Shelving drained outstanding work. After switching projects, adding a new note and reloading, the original selected text stayed fixed. Ten unique requests and one approved result were checked. A second run closed the native debug host and reopened the same profile. A separate test killed three disposable workers, required two confirmations and read back two files. It found no automatic replay. A four-day gap in the SQLite unit test used a controlled clock.
+- A five-adapter interoperability test injected a local transport. OpenAI Responses planned, Claude and Gemini worked concurrently, DeepSeek answered a specialist request and combined results, and Qwen reviewed. The test checked the requests, returned data, nested handoffs and receipts. These were protocol checks with no vendor account.
+- 100 个连续任务在同一工作进程和 SQLite 配置中完成了 **4,000 次本机请求、4,600 条交接和 800 个已批准文件**。每个任务含 6 项工作、最多 4 项并行、8 个文件冲突和两次修订。两个请求分别延迟 315 秒才返回响应头或正文，暂停期间没有提前派发或重试。总时长 544.44 秒。4,413 次读取状态的第 95 百分位为 84.5 毫秒，最大值为 294.4 毫秒。该结果只代表这台机器与此次负载。
+- [流式超时检查](../scripts/stream-timeouts.mjs)采用实际系统时间和本机测试服务。4、10、20 分钟三档首次请求分别在 240.003、600.012、1200.006 秒后终止。10 分钟档没有收到响应头，其余两档只收到部分正文。每个超时的任务只重试一次，同时运行的其他任务未被重发。20 分钟档中的另一项请求持续 630.009 秒后正常完成。三组均完成审核，每组批准 2 个文件并重开核对。
+- Native smoke checks covered 25 workflow views and 19 layout cases including 320 px width, dark mode, 200% CSS zoom and mirrored layout. Four clean-start conditions were checked at three widths each, including a missing CLI. At 150% Windows display scaling the monitor measured 455 × 600, 534 × 705 and 695 × 917 physical pixels at 85%, 100% and 130%. Its folded viewport measured 306 × 62 CSS pixels. At 320, 960 and 1280 px the sample task showed the output name and character limit before dispatch. Cancelling at that point created no run or request. Tests matched the monitor events to the worker, clicked through to the corresponding receipt, checked privacy mode, paused and resumed.
+- 分别从已发布的 **0.2.0、0.3.0、0.3.1 和 0.4.0** 安装器进行隔离升级。主题、模型、记忆、待批准提案、原调用次数均保留。额外的 0.4.0 中断咨询保留了 3 份有效回复和 1 次未收到回复的派发，确认后仅新增 2 次调用。独立安装、便携解压、双窗口、二次启动唤回与卸载测试通过。
+
+### 本机更新 · Installed version
+
+以当前用户从 0.4.0 原位升级到 0.5.0。核对注册版本、桌面与开始菜单两个快捷方式，以及安装目录的 19 个程序文件。全部文件的 SHA-256 与发布构建相同。随后用已安装的 `OmniTeam.exe` 及内置工作进程启动隔离的空白测试配置，识别现有官方 ChatGPT 登录，界面显示了 Codex 返回的额度窗口。单次订阅试运行成功，测试前后任务历史均为空。未读取或发布用户项目作为示例。安装器与应用程序尚未代码签名。
+
+The installed Windows app detected an existing Codex login, displayed the official usage windows and completed a separate subscription probe. The probe used an isolated empty project. A first browser login with a new account, a signed installer, macOS and Linux were outside this release check.
+
+### 本地复验 · Reproduction
+
+On Windows x64, use Node.js 24, Git, WebView2 and the dependencies pinned in the lockfile. `npm run smoke` builds the isolated debug host. The following checks use temporary profiles and local responses. No service login is required.
+
+```powershell
+npm ci
+npm test
+npm run smoke
+npm run verify:monitor
+npm run verify:workflow
+npm run verify:continuity
+npm run verify:restart
+npm run verify:soak -- 1 --checkpoint
+npm run verify:soak -- 1 --pace-seconds=1
+npm run verify:soak -- 100 --slow
+node scripts/stream-timeouts.mjs --wall-clock
+node --import tsx scripts/recall-benchmark.ts --details --timings
+```
+
+To run the local example, install the test model in Ollama and start the local service. The following command uses the debug host unless `OMNI_VERIFY_DIR` points to a packaged build. The script uses loopback port 11434 by default. For a different port, set `OMNI_OLLAMA_PORT`.
+
+```powershell
+node scripts/local-window.mjs qwen2.5:1.5b --from-memory
+```
+
+For a manual pause across midnight use `npm run verify:soak -- 1 --checkpoint --hold` in an interactive terminal. With four outstanding questions it waits up to 12 hours for the word `continue`. It then checks elapsed time, parks the task through the monitor operation, starts a fresh worker, confirms access and verifies the remaining 35 calls.
+
+To test extended work across a change of date, use `npm run verify:soak -- 1 --pace-seconds=735` around four hours before local midnight. The loopback fixture holds 20 successive groups of requests for 735 seconds each. During the eighth file discussion, it asks the worker to stop dispatch and collect the pending reply. After a fresh start and confirmed recovery, it checks the previous seven decisions, the eighth proposal, six remaining calls and all eight files. This mode takes about 4 hours 5 minutes. It uses the system clock and a temporary profile. The one-second variant exercises the same logic without requiring a change of date.
+
+**以下是单独的订阅实测，会消耗订阅用量。** 请在测试账户已通过 Codex CLI 官方 ChatGPT 登录、且有可用额度时运行。用 `OMNI_VERIFY_DIR` 指定测试程序所在目录。自动组队脚本默认使用当前用户安装目录，`--local` 需要已经启动的本机 Ollama 和对应模型，非默认端口可用 `OMNI_OLLAMA_PORT` 指定。不要将已有项目、登录目录或密钥当作测试输入。验收程序只使用自带的公开示例。
+
+```powershell
+$env:OMNI_VERIFY_DIR = (Resolve-Path 'release/debug').Path
+npm run verify:autonomy -- --implicit --confirm-subscription
+npm run verify:autonomy -- --implicit --local=qwen2.5:1.5b --confirm-subscription
+npm run verify:autonomy -- --local=qwen2.5:1.5b --confirm-subscription
+npm run verify:overnight -- --prepare --confirm-subscription
+```
+
+By default the overnight check expects the **same debug build**, Windows account and temporary directory throughout. To test an upgrade, keep the original application directory intact and pass its absolute path with `--upgrade-from=ORIGINAL_DIR` when inspecting or resuming with the new debug build. The script checks both builds before continuing. Keep the printed ID private. Run `npm run verify:overnight -- --inspect --id=YOUR_ID` for a read-only preview with no new inference. On a later local calendar day run `npm run verify:overnight -- --resume --id=YOUR_ID --confirm-subscription`. It refuses same-day resumption. Keep the profile under the Windows temporary directory until verification ends. Do not publish its contents, private state file, login details or personal project material. A release EXE permits fresh disposable acceptance profiles only.
+
+The [87-second demo](media/OmniTeam-demo.mp4) is an annotated sequence of actual Windows screenshots with compressed waits and optional English subtitles. [The tour script](../scripts/tour.mjs) requires FFmpeg, the matching builds and the original three reviewed capture directories (first mixed run, overnight run and model-switch run, in that order). Use `--capture-dist=PATH` and `--route-dist=PATH` to point to the respective original bundles. It checks the exact story before applying its captions. Another run can produce different steps. Inspect the captured material before sharing it.
+
+---
 
 ## 0.4.0 · Windows and team workflow
 
@@ -24,7 +131,7 @@ The Windows test application uses a new data directory for each scenario. Built-
 - A previous, separate attempt ran out of calls after negotiation. It did not write any files. This led to the opt-in extension workflow. The recorded example completed within the original allowance. Additional authorization is tested independently using loopback responses.
 - The final Windows build also ran two fresh checks with a ten-minute timeout. A fully local Qwen run completed in three calls. A separate, strictly separated review used Qwen as planner and developer and an official Codex ChatGPT session for the reviewer only. In each case the directory remained empty before approval. The test read back exactly `Hello OmniTeam`, with no punctuation or newline. The exported report matched its preview and omitted both the task goal and file name.
 - A pair of Node.js 24.24.0 loopback probes reproduced `UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT` after approximately 307 seconds with a 600-second signal. With the updated native transport the packaged worker kept **both requests** open for 315 seconds, received two successful responses and dispatched nothing new while paused. These were delayed test responses. No external service guarantees this duration.
-- The 53-second demo shows the actual main and monitor windows captured from a 0.4.0 candidate before the long-timeout transport fix. Re-encoding shortened waits. The example does not contain a quota reading, command history or private project data.
+- The [archived 53-second demo](https://github.com/Halotte7/OmniTeam/releases/download/v0.4.0/OmniTeam-demo.mp4) shows the actual main and monitor windows captured from a 0.4.0 candidate before the long-timeout transport fix. Re-encoding shortened waits. The example does not contain a quota reading, command history or private project data.
 
 See [Windows setup](INSTALL.md), [call evidence](media/codex-receipts.json), [the local-model run](media/local-receipts.json) and [the mixed review](media/mixed-receipts.json). The demo uses captured Windows frames and shorter waits. Its two visible surfaces are the workspace and monitor. The CLI's internal session and login material are excluded.
 
