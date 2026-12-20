@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { recalledIds, type MemorySelection } from './core/retrieval'
 
 export const services = {
   codex: ['Codex CLI', 'subscription', 'codex', ''],
@@ -70,6 +71,7 @@ export const profileSchema = z.object({
   output: price,
   endpoint: z.string().max(400).default(''),
   localPort: portNumber.optional(),
+  localThreads: z.number().int().min(1).max(64).optional(),
   binary: z.string().max(500).default(''),
   separateLogin: z.boolean().optional(),
 })
@@ -153,9 +155,14 @@ export function shareableNotes(p: Project) {
   ]
 }
 // This projection is shared by the picker, its counter and the worker.
-export function notesFor(p: Project, spec: Pick<RequestSpec, 'useMemory' | 'memoryIds'>) {
+export function notesFor(p: Project, spec: MemorySelection) {
   if (!spec.useMemory) return []
-  return shareableNotes(p).filter((n) => (spec.memoryIds ? spec.memoryIds.includes(n.id) : !n.manual))
+  const entries = shareableNotes(p)
+  if (spec.smartMemory) {
+    const ids = spec.memoryIds ?? recalledIds(p, spec)
+    return ids.flatMap((id) => entries.filter((n) => n.id === id && !n.manual))
+  }
+  return entries.filter((n) => (spec.memoryIds ? spec.memoryIds.includes(n.id) : !n.manual))
 }
 export const requestSchema = z.object({
   goal: z.string().trim().min(1).max(6000),
@@ -167,6 +174,7 @@ export const requestSchema = z.object({
   parallel: z.number().int().min(1).max(4),
   allowFiles: z.boolean(),
   useMemory: z.boolean(),
+  smartMemory: z.boolean().optional(),
   memoryIds: z
     .array(z.union([z.literal('brief'), z.string().uuid()]))
     .max(61)
@@ -175,6 +183,8 @@ export const requestSchema = z.object({
   localOnly: z.boolean().optional(),
   independentReview: z.boolean().optional(),
   includeAll: z.boolean().optional(),
+  // Absent on 0.4 checkpoints. Never default this while parsing a stored request.
+  dialogueRounds: z.number().int().min(0).max(4).optional(),
   consultation: z.object({ from: roleSchema.shape.id, to: roleSchema.shape.id }).strict().optional(),
   timeoutMinutes: z.union([z.literal(4), z.literal(10), z.literal(20)]).optional(),
   workers: z
@@ -276,6 +286,7 @@ export type Stage =
   | 'stopped'
   | 'rejected'
   | 'interrupted'
+  | 'shelved'
 export const stageNames: Record<Stage, string> = {
   planning: '规划中',
   working: '合作中',
@@ -288,6 +299,7 @@ export const stageNames: Record<Stage, string> = {
   stopped: '已停止',
   rejected: '已拒绝',
   interrupted: '意外中断',
+  shelved: '已暂存',
 }
 export const live = (s: Stage) =>
   ['planning', 'working', 'negotiating', 'reviewing', 'revising'].includes(s)
@@ -297,6 +309,7 @@ export type Job = {
   task: string
   deps: string[]
   level: Level
+  writesFiles?: boolean
   state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'
   model?: string
   started?: number
@@ -322,6 +335,7 @@ export const activities = {
   consult: '提出问题',
   answer: '答复问题',
   clarify: '整合答复',
+  reassess: '重新判断',
   discuss: '协商方案',
   arbitrate: '合并冲突',
   review: '独立复核',
@@ -337,6 +351,11 @@ export type Message = {
   job?: string
   exchange?: Exchange
   sourceCall?: number
+  revision?: number
+  round?: number
+  replyTo?: number
+  blocker?: string
+  unavailable?: string
   waitUntil?: number
   charge?: Charge
   route?: {
@@ -348,6 +367,8 @@ export type Message = {
     retry: number
     lost?: boolean
     activity?: Activity
+    mayAsk?: boolean
+    receivedBytes?: number
     family?: string
   }
 }
@@ -383,6 +404,8 @@ export type SharedPreview = {
 }
 export type ReportPreview = { text: string; digest: string; hidden: number }
 export type Recovery = {
+  at: number
+  next: string
   saved: number
   remaining: number
   finishedJobs: number
@@ -400,6 +423,8 @@ export type Run = {
   spec: RequestSpec
   stage: Stage
   paused: boolean
+  shelving?: boolean
+  timing?: { at: number; elapsed: number; running: boolean }
   jobs: Job[]
   events: Message[]
   changes: Change[]
@@ -429,6 +454,13 @@ export function previousModels(run: Run) {
   )
 }
 export type TaskSummary = Pick<Run, 'id' | 'created' | 'stage'> & { spec: Pick<RequestSpec, 'goal'> }
+export type BacklogItem = Pick<Run, 'id' | 'projectId' | 'stage' | 'calls'> & {
+  at: number
+  goal: string
+  saved: number
+  total: number
+  finished: number
+}
 export function referenceFrom(run: Run) {
   if (run.stage !== 'done' || !run.result.trim()) return
   const text = run.result.slice(0, 5000).replace(/[\uD800-\uDBFF]$/, '')
@@ -444,6 +476,7 @@ export interface Snapshot {
   roles: Role[]
   run?: Run
   history: TaskSummary[]
+  backlog?: number
   status: Record<string, string>
   codexTests?: Record<string, CodexTest>
   codexLimits?: Record<string, CodexLimits>
