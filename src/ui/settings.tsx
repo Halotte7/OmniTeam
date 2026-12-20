@@ -273,20 +273,38 @@ export function Connections({ s }: { s: Snapshot }) {
           )}
           {kind === 'local' && (
             <>
-              <label>
-                Ollama 本机端口
-                <input
-                  type="number"
-                  min="1024"
-                  max="65535"
-                  value={draft.localPort ?? 11434}
-                  onChange={(e) => {
-                    setLocal([])
-                    update({ localPort: +e.target.value, model: '' })
-                  }}
-                />
-              </label>
-              <p>只访问 127.0.0.1。请选择你信任的 Ollama 服务。</p>
+              <div className="formgrid">
+                <label>
+                  Ollama 本机端口
+                  <input
+                    type="number"
+                    min="1024"
+                    max="65535"
+                    value={draft.localPort ?? 11434}
+                    onChange={(e) => {
+                      setLocal([])
+                      update({ localPort: +e.target.value, model: '' })
+                    }}
+                  />
+                </label>
+                <label>
+                  CPU 线程
+                  <select
+                    value={draft.localThreads ?? ''}
+                    onChange={(e) =>
+                      update({ localThreads: e.target.value ? Number(e.target.value) : undefined })
+                    }
+                  >
+                    <option value="">自动</option>
+                    {[1, 2, 4, 6, 8, 12, 16, 24, 32, 48, 64].map((n) => (
+                      <option value={n} key={n}>
+                        {n} 线程
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p>只访问 127.0.0.1。可减少线程以降低本地推理时的 CPU 占用。</p>
               <button
                 onClick={async () => {
                   const items = await act('local', draft.localPort ?? 11434)

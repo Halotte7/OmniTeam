@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { difficulty, type Role, type Job, type Change, type Run } from '../shared'
+import { defaults, difficulty, type Role, type Job, type Change, type Run } from '../shared'
 const copied =
   /^(?:brief plan|concrete assignment|substantive result for your peers|audit findings|final answer|short project fact or empty string|tradeoff and recommendation|full text|your answer|具体任务|简短计划|审核发现|最终答复)[.。]?$/i
 const substantive = (s: string) => !copied.test(s.trim())
@@ -9,6 +9,7 @@ const work = z.object({
   id,
   role: id,
   task: note,
+  writesFiles: z.boolean().optional(),
   deps: z.array(id).max(6).default([]),
   level: difficulty,
 })
@@ -28,7 +29,13 @@ export const review = z.object({
   delivery: z.string().max(9000).refine(substantive),
   memory: z.string().max(1500).refine(substantive).default(''),
 })
-export function validatePlan(data: unknown, team: Role[], max: number, includeAll = false) {
+export function validatePlan(
+  data: unknown,
+  team: Role[],
+  max: number,
+  includeAll = false,
+  requireSpecific = false,
+) {
   const plan = z.object({ strategy: note, jobs: z.array(work).min(1).max(max) }).parse(data)
   const ids = new Set(plan.jobs.map((j) => j.id))
   if (ids.size !== plan.jobs.length) throw Error('任务 ID 重复')
@@ -36,6 +43,10 @@ export function validatePlan(data: unknown, team: Role[], max: number, includeAl
     throw Error('Assign a job to every selected role: ' + team.map((r) => r.id).join(', '))
   const finished = new Set<string>()
   for (const j of plan.jobs) {
+    if (requireSpecific && defaults.some((r) => r.duty === j.task))
+      throw Error(
+        '分工照抄了通用职责。请只安排完成当前目标所需的具体工作，单文件由一名成员负责，核对时可按需提问。',
+      )
     if (!team.some((r) => r.id === j.role)) throw Error('角色不在可用团队中')
     if (j.deps.some((d) => !ids.has(d))) throw Error('任务依赖不存在')
   }
@@ -97,12 +108,13 @@ export function planner(team: Role[], max: number, includeAll = false) {
     '. Use independent parallel tasks where useful. Assign different file ownership. No separate review task. JSON fields: strategy (string explaining the proposed solution), jobs (array of objects). Each job requires id (unique letter a, b, c, ...), role (exact role id from the list), task (string naming the deliverable with concrete constraints), deps (array of prior job ids, [] if independent), level (integer 1 simple, 2 normal, 3 complex).'
   )
 }
-export function writing(run: Run, final = false) {
-  const rule = !run.spec.allowFiles
-    ? 'Return files: [] only.'
-    : 'Propose complete UTF-8 text files only if requested. Paths relative to project, forward slashes only. ' +
-      (run.spec.folder ? 'Every path MUST start with ' + run.spec.folder + '/ . ' : '') +
-      'Only replace shared files or create new files. No deletes, no secrets, no hidden files.'
+export function writing(run: Run, final = false, writesFiles = true) {
+  const rule =
+    !run.spec.allowFiles || !writesFiles
+      ? 'Return files: [] only.'
+      : 'Propose complete UTF-8 text files only if requested. Paths relative to project, forward slashes only. ' +
+        (run.spec.folder ? 'Every path MUST start with ' + run.spec.folder + '/ . ' : '') +
+        'Only replace shared files or create new files. No deletes, no secrets, no hidden files.'
   return (
     rule +
     ' JSON fields: message (string summarizing your actual work and findings), files (array of objects with path and content, both strings, include complete file text). ' +

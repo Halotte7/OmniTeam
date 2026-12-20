@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { maxRecall, memoryLimit, rankMemory, recallMemory } from '../core/retrieval'
 import {
   Archive,
   ArchiveRestore,
@@ -102,8 +103,20 @@ export function MemoryPicker({
   save: (o: Partial<RequestSpec>) => void
   close: () => void
 }) {
-  const notes = shareableNotes(p)
-  const [ids, choose] = useState(() => notesFor(p, spec).map((n) => n.id))
+  const hits = useMemo(() => recallMemory(p, spec), [p, spec.goal, spec.selected])
+  const candidates = shareableNotes(p)
+  const notes = [
+    ...hits.flatMap((h) => candidates.filter((n) => n.id === h.id)),
+    ...candidates.filter((n) => !hits.some((h) => h.id === n.id)),
+  ]
+  const [smart, setSmart] = useState(spec.useMemory && !!spec.smartMemory)
+  const [ids, setIds] = useState(() => notesFor(p, spec).map((n) => n.id))
+  const choose = (selection: string[]) => {
+    setSmart(false)
+    setIds(selection)
+  }
+  const defaults = hits.filter((h) => h.selected).map((h) => h.id)
+  const overflow = hits.filter((h) => !h.selected).length
   const chars =
     notes
       .filter((n) => ids.includes(n.id))
@@ -111,16 +124,32 @@ export function MemoryPicker({
     Math.max(0, ids.length - 1)
   return (
     <Modal name="本轮共享记忆" close={close}>
-      <p>只发送勾选的内容。归档条目不会出现在这里。</p>
+      <div className="row modes recall-mode">
+        <button
+          className={smart ? 'active' : ''}
+          aria-pressed={smart}
+          onClick={() => {
+            setSmart(true)
+            setIds(defaults)
+          }}
+        >
+          智能匹配
+        </button>
+        <button className={!smart ? 'active' : ''} aria-pressed={!smart} onClick={() => setSmart(false)}>
+          手动选择
+        </button>
+      </div>
+      <p>
+        {smart
+          ? '保留项目笔记和常用约束，按目标与文件名补充至多 ' +
+            maxRecall +
+            ' 条记忆。编号不符或匹配较弱的内容可手动勾选。'
+          : '仅共享已选条目。切回智能匹配后，会随任务目标自动调整。'}
+      </p>
       <div className="row note-tools">
-        {notes.some((n) => n.manual) && (
-          <button
-            className="bare"
-            onClick={() => choose(notes.filter((n) => !n.manual).map((n) => n.id))}
-          >
-            恢复默认
-          </button>
-        )}
+        <button className="bare" onClick={() => choose(notes.filter((n) => !n.manual).map((n) => n.id))}>
+          仅常用
+        </button>
         <button className="bare" onClick={() => choose(notes.map((n) => n.id))}>
           全选
         </button>
@@ -130,6 +159,8 @@ export function MemoryPicker({
         <div className="fill" />
         <small>{chars.toLocaleString()} / 10,000 字符</small>
       </div>
+      {smart && overflow > 0 && <small>另有 {overflow} 条相关记忆因数量或长度限制未选中。</small>}
+      {chars > memoryLimit && <small className="notice">超出共享上限，请取消部分勾选。</small>}
       <div className="note-options">
         {notes.map((n) => (
           <label className="row" key={n.id}>
@@ -141,7 +172,11 @@ export function MemoryPicker({
             <span className="fill">
               <small>
                 {n.title}
-                {n.manual && ' · 按需共享'}
+                {n.manual
+                  ? ' · 按需共享'
+                  : hits.find((h) => h.id === n.id) && (
+                      <span className="recall-reason">{hits.find((h) => h.id === n.id)?.reason}</span>
+                    )}
               </small>
               <span className="wrap">{n.text}</span>
             </span>
@@ -152,13 +187,17 @@ export function MemoryPicker({
         <button onClick={close}>取消</button>
         <button
           className="primary"
-          disabled={chars > 10000}
+          disabled={chars > memoryLimit}
           onClick={() => {
-            save({ useMemory: ids.length > 0, memoryIds: ids })
+            save({
+              useMemory: smart || ids.length > 0,
+              smartMemory: smart,
+              memoryIds: smart ? undefined : ids,
+            })
             close()
           }}
         >
-          {ids.length ? '使用 ' + ids.length + ' 条记忆' : '本轮不共享记忆'}
+          {ids.length ? '使用 ' + ids.length + ' 条记忆' : smart ? '随目标匹配' : '本轮不共享记忆'}
         </button>
       </div>
     </Modal>
@@ -175,12 +214,18 @@ export function Memory({ s, openRun }: { s: Snapshot; openRun: (id: string) => v
   const [kind, change] = useState('')
   const [saving, setSaving] = useState(false)
   const notes = p.notes ?? []
-  const visible = notes.filter(
-    (n) =>
-      n.archived === archive &&
-      (!kind || n.kind === kind) &&
-      n.text.toLowerCase().includes(query.toLowerCase().trim()),
-  )
+  const { visible, reasons } = useMemo(() => {
+    const eligible = notes.filter((n) => n.archived === archive)
+    const search = query.normalize('NFKC').toLowerCase().trim()
+    const ranked = search ? rankMemory(eligible, search) : []
+    const direct = eligible.filter((n) => n.text.normalize('NFKC').toLowerCase().includes(search))
+    const related = ranked.filter((h) => !direct.includes(h.note))
+    const reasons = new Map(related.map((h) => [h.note.id, h.reason]))
+    return {
+      visible: [...direct, ...related.map((h) => h.note)].filter((n) => !kind || n.kind === kind),
+      reasons,
+    }
+  }, [p.notes, kind, query, archive])
   const disabled = s.busy || saving
   const submit = async (op: object) => {
     if (disabled) return
@@ -203,7 +248,7 @@ export function Memory({ s, openRun }: { s: Snapshot; openRun: (id: string) => v
           新增记忆
         </button>
       </div>
-      <p>新任务默认共享项目笔记和常用条目。标为「按需共享」的内容需要单独勾选。</p>
+      <p>智能匹配会保留项目笔记和常用约束，按目标检索其他条目。按需共享的内容须单独勾选。</p>
       <section className="brief">
         <div className="row">
           <BookOpen size={16} />
@@ -284,6 +329,7 @@ export function Memory({ s, openRun }: { s: Snapshot; openRun: (id: string) => v
               <span className={'note-label ' + n.kind}>{noteKinds[n.kind]}</span>
               <small>{new Date(n.updated).toLocaleDateString('zh-CN')}</small>
               {n.manual && <small>按需共享</small>}
+              {reasons.has(n.id) && <small className="recall-reason">相关 · {reasons.get(n.id)}</small>}
               <div className="fill" />
               {!archive && (
                 <button
@@ -352,6 +398,9 @@ export function Memory({ s, openRun }: { s: Snapshot; openRun: (id: string) => v
               onChange={(e) => edit({ ...draft, text: e.target.value })}
             />
           </label>
+          {draft.kind === 'term' && (
+            <small>用「PV = 光伏」或「地源热泵（GSHP）」定义别名，智能匹配可双向查找。</small>
+          )}
           <Sharing manual={!!draft.manual} set={(manual) => edit({ ...draft, manual })} />
           <div className="row">
             <small>{draft.text.length} / 2,000</small>

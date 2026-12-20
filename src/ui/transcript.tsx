@@ -1,8 +1,8 @@
 import { useRef, useState, useLayoutEffect, useEffect } from 'react'
 import { ArrowDown, ArrowRight } from 'lucide-react'
 import { activities, exchanges, live, type Run, type Snapshot } from '../shared'
-import { involves, teamActivity, pendingCalls } from '../core/activity'
-import { Avatar, conciseModel, member, formatTime } from './common'
+import { involves, teamActivity, pendingCalls, relatedMessage } from '../core/activity'
+import { Avatar, conciseModel, member, formatTime, incoming } from './common'
 import { Elapsed } from './activity'
 
 function SlowRequest({ start, minutes, local }: { start: number; minutes: number; local: boolean }) {
@@ -29,12 +29,14 @@ export function Transcript({
   select,
   target,
   receipt,
+  link,
 }: {
   r: Run
   filter: string
   select: (id: string) => void
   target?: Snapshot['focus']
   receipt: (sequence: number, event: number) => void
+  link: (index: number) => void
 }) {
   const [all, set] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -107,6 +109,7 @@ export function Transcript({
           e.sourceCall == null
             ? undefined
             : r.events.find((a) => a.route?.sequence === e.sourceCall)?.route
+        const prior = relatedMessage(r, e)
         const focused = target?.event === index
         return (
           <article
@@ -121,8 +124,20 @@ export function Transcript({
                 <strong>{member(r, e.from)}</strong>
                 <ArrowRight size={13} />
                 <span>{member(r, e.to)}</span>
-                {e.exchange && <span className={'exchange ' + e.exchange}>{exchanges[e.exchange]}</span>}
+                {e.exchange && (
+                  <span className={'exchange ' + e.exchange}>
+                    {e.round ? '第' + e.round + '轮 · ' : ''}
+                    {e.exchange === 'question' && prior
+                      ? prior.e.exchange === 'answer'
+                        ? '追问'
+                        : prior.e.from === e.from
+                          ? '改询'
+                          : '转询'
+                      : exchanges[e.exchange]}
+                  </span>
+                )}
                 {e.job && <span className="job-id">{e.job}</span>}
+                {e.revision && <span className="job-id">修订 {e.revision}</span>}
                 {source && (
                   <button
                     type="button"
@@ -136,6 +151,17 @@ export function Transcript({
                 )}
                 <time>{formatTime(e.at)}</time>
               </div>
+              {prior && (
+                <button
+                  className="bare reply-context"
+                  title={'回到 ' + member(r, prior.e.from) + ' 的消息'}
+                  onClick={() => link(prior.index)}
+                >
+                  <span>{member(r, prior.e.from)}</span>
+                  <span>{prior.e.text}</span>
+                </button>
+              )}
+              {e.blocker && e.blocker !== e.text && <small className="obstacle">{e.blocker}</small>}
               <p>
                 {e.text}
                 {e.charge &&
@@ -164,10 +190,15 @@ export function Transcript({
               <small className="fill" title={c.model}>
                 {conciseModel(c.model)}
               </small>
+              {!!c.route?.receivedBytes && (
+                <span title="已接收的本地响应正文大小，Token 以模型回执为准">
+                  {incoming(c.route.receivedBytes)}
+                </span>
+              )}
               {c.started != null && <Elapsed start={c.started} short />}
             </div>
           ))}
-          {oldest?.started != null && (
+          {oldest?.started != null && !oldest.route?.receivedBytes && (
             <SlowRequest
               key={oldest.route?.sequence}
               start={oldest.started}

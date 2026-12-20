@@ -13,7 +13,7 @@ import { family } from '../src/core/team'
 
 // Integration at the actual HTTP codec boundary. Inject transport, never a
 // provider result. A failure must not touch the network or a real credential.
-test('independent review across five API contracts with concurrent work, reply and dependent handoff', async (t) => {
+test('independent review across five API contracts with concurrent work, nested consultation and dependent handoff', async (t) => {
   const bindings: Record<string, Provider> = {
     leader: 'openai',
     developer: 'claude',
@@ -82,6 +82,14 @@ test('independent review across five API contracts with concurrent work, reply a
       }
       if (provider === 'gemini') {
         assert.equal(body.generationConfig.responseMimeType, 'application/json')
+        if (prompt.includes('Answer the colleague')) {
+          assert.match(prompt, /Does the reading fit the range/)
+          assert.match(prompt, /What is the reading/)
+          return Response.json({
+            candidates: [{ content: { parts: [{ text: structured({ message: 'Fits 0 to 10' }) }] } }],
+            usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+          })
+        }
         await delay(38)
         return Response.json({
           candidates: [
@@ -105,6 +113,11 @@ test('independent review across five API contracts with concurrent work, reply a
       if (provider === 'deepseek') {
         if (prompt.includes('Answer the colleague')) {
           assert.match(prompt, /What is the reading/)
+          if (!prompt.includes('Fits 0 to 10'))
+            return chat({
+              message: 'Check plausibility',
+              ask: { to: 'analyst', question: 'Does the reading fit the range?' },
+            })
           return chat({ message: 'confirmed 7' })
         }
         assert.match(prompt, /7 kWh/)
@@ -112,6 +125,7 @@ test('independent review across five API contracts with concurrent work, reply a
         return chat({ message: 'compared both readings' })
       }
       assert.equal(provider, 'qwen')
+      assert.match(prompt, /Fits 0 to 10/)
       assert.match(prompt, /compared both readings/)
       assert.match(prompt, /7 kWh/)
       return chat({ approved: true, feedback: 'correct reading', delivery: 'all three reports checked' })
@@ -142,7 +156,9 @@ test('independent review across five API contracts with concurrent work, reply a
     independentReview: true,
     includeAll: true,
     budget: 1,
-    calls: 7,
+    // Leave a pair of slots for the concurrently running analyst until it returns.
+    calls: 11,
+    dialogueRounds: 3,
     useMemory: true,
     memoryIds: [project.notes[0].id],
   })
@@ -160,7 +176,11 @@ test('independent review across five API contracts with concurrent work, reply a
   const r = await engine.start()
   assert.equal(r.stage, 'approval', r.error)
   assert.equal(r.reviewerFamily, 'Qwen')
-  assert.equal(calls.length, 7)
+  assert.equal(calls.length, 9)
+  assert.deepEqual(
+    r.events.flatMap((e) => (e.round ? [e.round] : [])),
+    [1, 2, 2, 1],
+  )
   assert.deepEqual(new Set(calls), new Set(Object.values(bindings)))
   assert.equal(calls.at(-1), 'qwen')
   const log = callLog(r)
@@ -168,8 +188,8 @@ test('independent review across five API contracts with concurrent work, reply a
   assert.ok(log.every((c) => c.route?.family === family(bindings[c.role]) && c.charge?.ok))
   for (const e of r.events.filter((e) => e.exchange)) assert.equal(log[e.sourceCall! - 1]?.role, e.from)
   const t0 = totals(r)
-  assert.deepEqual([t0.api, t0.subscription, t0.input, t0.output, t0.actual], [7, 0, 70, 35, undefined])
-  assert.ok(Math.abs(t0.estimate - 0.000175) < 1e-8)
+  assert.deepEqual([t0.api, t0.subscription, t0.input, t0.output, t0.actual], [9, 0, 90, 45, undefined])
+  assert.ok(Math.abs(t0.estimate - 0.000225) < 1e-8)
   assert.doesNotMatch(JSON.stringify(r), /discard this|private context/)
   assert.deepEqual(readdirSync(root), [])
   approve(r, project, true)

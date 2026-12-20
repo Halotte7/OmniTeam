@@ -13,6 +13,7 @@ import {
   Search,
   FolderOpen,
   LayoutDashboard,
+  ListRestart,
   Network,
   PanelTopOpen,
   Plus,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react'
 import { previousModels, referenceFrom, stageNames, type Snapshot, type RequestSpec } from '../shared'
 import { TaskSearch } from './search'
+import { Backlog } from './recovery'
 import { act, Modal, currentProject, emptySpec } from './common'
 import { Connections, Team } from './settings'
 import { Memory } from './memory'
@@ -124,6 +126,19 @@ function Desktop({ s }: { s: Snapshot }) {
               {label}
             </button>
           ))}
+          {!!s.backlog && (
+            <button
+              className="pending-entry"
+              onClick={() => {
+                expand(false)
+                open('backlog')
+              }}
+              aria-label="待继续与待批准"
+            >
+              <ListRestart />
+              待办任务 <span>{s.backlog}</span>
+            </button>
+          )}
         </div>
         <div className="row recents">
           <Clock3 />
@@ -231,9 +246,11 @@ function Desktop({ s }: { s: Snapshot }) {
                   mode: 'guided',
                   budget: 0,
                   reference: undefined,
-                  memoryIds: s.run!.spec.memoryIds?.filter(
-                    (id) => !project.notes?.some((n) => n.id === id && n.manual),
-                  ),
+                  memoryIds: s.run!.spec.smartMemory
+                    ? undefined
+                    : s.run!.spec.memoryIds?.filter(
+                        (id) => !project.notes?.some((n) => n.id === id && n.manual),
+                      ),
                 })
               }
               follow={() =>
@@ -256,6 +273,7 @@ function Desktop({ s }: { s: Snapshot }) {
           <Memory s={s} openRun={navigate} />
         </div>
       </main>
+      {modal === 'backlog' && <Backlog s={s} close={close} open={(id) => select('openPending', id)} />}
       {modal === 'search' && <TaskSearch s={s} close={close} open={navigate} />}
       {modal === 'project' && (
         <Modal name="项目空间" close={close}>

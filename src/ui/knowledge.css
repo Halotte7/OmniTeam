@@ -392,3 +392,116 @@ label.only-manual {
 .renewal select {
   margin-top: 6px;
 }
+
+.dialogue-option {
+  padding: 10px 12px;
+  background: var(--wash);
+  border-radius: 10px;
+}
+.dialogue-option select {
+  width: auto;
+  font-size: 12px;
+  padding-block: 6px;
+}
+.dialogue-option small {
+  margin-top: 6px;
+  display: block;
+  line-height: 1.65;
+}
+
+.recall-mode button {
+  flex: 1;
+}
+.recall-reason {
+  margin-left: 9px;
+  font-weight: 500;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.note-options .wrap {
+  white-space: pre-wrap;
+}
+
+.navigation .pending-entry span {
+  margin-left: auto;
+  font:
+    600 12px Plex,
+    monospace;
+  color: #c4ceff;
+}
+.recentlist .dot.shelved,
+.recentlist .dot.interrupted {
+  background: var(--blue);
+}
+.saved-at {
+  margin-left: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.recovery .fill,
+.resume-location {
+  overflow-wrap: anywhere;
+}
+.recovery .fill small {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.resume-location {
+  font-size: 13px;
+  color: var(--muted);
+}
+.backlog .taskresult small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.backlog .taskresult small b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.backlog small time,
+.backlog small svg {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.backlog small strong {
+  color: var(--blue);
+}
+.backlog .taskresult span {
+  margin-block: 4px;
+}
+
+.event button.bare.reply-context {
+  border-left: 2px solid var(--blue);
+  border-radius: 0 5px 5px 0;
+  display: flex;
+  background: var(--wash);
+  color: var(--muted);
+  width: fit-content;
+  max-width: 100%;
+  justify-content: flex-start;
+  overflow: hidden;
+  font-size: 12px;
+  padding: 3px 8px;
+  min-height: 26px;
+  margin-top: 7px;
+}
+.reply-context span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.reply-context span:first-child {
+  flex: none;
+  color: var(--blue);
+  max-width: min(160px, 35vw);
+}
+.event .obstacle {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,7 @@
 {
   "name": "omniteam-desktop",
   "productName": "OmniTeam",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A local-first desktop workspace for real multi-agent collaboration",
   "author": "OmniTeam contributors",
   "license": "MIT",
@@ -15,6 +15,9 @@
     "smoke": "npm run build && node scripts/prepare-smoke.mjs && node scripts/smoke.mjs",
     "verify:workflow": "node scripts/workflow.mjs",
     "verify:monitor": "node scripts/monitor.mjs",
+    "verify:overnight": "node scripts/overnight.mjs",
+    "verify:autonomy": "node scripts/autonomy.mjs",
+    "verify:continuity": "node scripts/continuity.mjs",
     "verify:restart": "node scripts/restart.mjs",
     "verify:soak": "node scripts/soak.mjs",
     "verify:install": "node scripts/verify-install.mjs",

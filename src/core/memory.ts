@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { notesFor, type Project, type ProjectNote, type RequestSpec, type Run } from '../shared'
+import { notesFor, type Project, type ProjectNote, type Run } from '../shared'
 import { checkText } from './files'
+import { memoryLimit, type MemorySelection } from './retrieval'
 
 const id = z.string().uuid()
 const fields = {
@@ -24,7 +25,7 @@ const change = z
   .strict()
 
 // UI metadata, links to runs and archived notes never enter the prompt.
-export function selectedMemory(p: Project, spec: Pick<RequestSpec, 'useMemory' | 'memoryIds'>) {
+export function selectedMemory(p: Project, spec: MemorySelection) {
   if (!spec.useMemory) return ''
   const entries = notesFor(p, spec)
   if (spec.memoryIds && entries.length !== spec.memoryIds.length)
@@ -32,7 +33,7 @@ export function selectedMemory(p: Project, spec: Pick<RequestSpec, 'useMemory' |
   const content = entries
     .map((n) => (n.id === 'brief' ? n.text : '【' + n.title + '】' + n.text))
     .join('\n')
-  if (content.length > 10000) throw Error('共享记忆超过 10000 字，请减少本轮选中条目')
+  if (content.length > memoryLimit) throw Error('共享记忆超过 10000 字，请减少本轮选中条目')
   return checkText(content)
 }
 

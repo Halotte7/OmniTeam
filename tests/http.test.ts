@@ -218,3 +218,20 @@ test('extended deadlines keep an explicit API transport and its abort signal', a
   )
   assert.equal(called, 1)
 })
+
+test('Ollama advisory replies have a shorter generation budget and CPU thread selection stays local', async () => {
+  const p = { ...profile('ollama'), localThreads: 4 }
+  const seen: Record<string, number>[] = []
+  const transport = async (url: string, init: RequestInit) => {
+    if (url.endsWith('/show')) return Response.json({ details: { family: 'test' } })
+    const body = JSON.parse(String(init.body))
+    seen.push(body.options)
+    return Response.json({ message: { content: 'ok' } })
+  }
+  for (const brief of [true, false])
+    await callHttp(p, 'hello', undefined, AbortSignal.timeout(1000), transport, {}, brief)
+  assert.equal(seen[0].num_thread, 4)
+  assert.equal(seen[0].num_predict, 768)
+  assert.equal(seen[1].num_predict, 4096)
+  assert.equal(seen[1].repeat_penalty, 1.08)
+})

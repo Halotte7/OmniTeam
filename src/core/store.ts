@@ -1,6 +1,19 @@
 import { DatabaseSync } from 'node:sqlite'
-import { live, type Run, type Snapshot } from '../shared'
-import type { StoredRun } from './checkpoint'
+import { live, type BacklogItem, type Run, type Snapshot } from '../shared'
+import { lastSaved, type StoredRun } from './checkpoint'
+
+// Index only unfinished work. The main window only needs a count on refresh.
+// Titles and project references are fetched on demand, never for the widget.
+const pending = `(stage='approval' OR (
+  stage IN ('interrupted','failed','stopped','shelved')
+  AND json_type(data,'$.journal.steps')='array'
+  AND json_type(data,'$.authorizedModels')='array'
+  AND (stage IN ('interrupted','shelved') OR json_array_length(data,'$.journal.steps')>0)
+  AND json_type(data,'$.delivery') IS NULL
+))`
+const lastActivity =
+  "coalesce(json_extract(data,'$.timing.at'),json_extract(data,'$.events[#-1].at'),created)"
+export const backlogLimit = 25
 
 export class Store {
   private db: DatabaseSync
@@ -14,17 +27,20 @@ export class Store {
       CREATE TABLE IF NOT EXISTS vault (id TEXT PRIMARY KEY, data BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, project TEXT NOT NULL, created INTEGER NOT NULL, stage TEXT NOT NULL, data TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS project_created ON runs(project, created DESC);
+      CREATE INDEX IF NOT EXISTS pending_by_activity ON runs(${lastActivity} DESC,id) WHERE ${pending};
     `)
     for (const row of this.db
       .prepare(
-        "SELECT data FROM runs WHERE stage NOT IN ('done','rejected','approval','failed','stopped','interrupted')",
+        "SELECT data FROM runs WHERE stage NOT IN ('done','rejected','approval','failed','stopped','interrupted','shelved')",
       )
       .all()) {
       const r: Run = JSON.parse(String(row.data))
       if (!live(r.stage)) continue
       r.paused = false
+      delete r.shelving
       r.stage = 'interrupted'
-      r.ended = Date.now()
+      r.ended = lastSaved(r)
+      if (r.timing) r.timing.running = false
       r.error = '上次运行中断，未自动重发请求。请核对项目文件与服务商账单。'
       for (const j of r.jobs) if (['queued', 'running'].includes(j.state)) j.state = 'stopped'
       this.saveRun(r)
@@ -71,11 +87,42 @@ export class Store {
     const row = this.db.prepare('SELECT data FROM runs WHERE id=?').get(id)
     return row ? JSON.parse(String(row.data)) : undefined
   }
+  backlogCount() {
+    return Number(this.db.prepare('SELECT count(*) AS n FROM runs WHERE ' + pending).get()!.n)
+  }
+  backlog(offset = 0): BacklogItem[] {
+    return this.db
+      .prepare(
+        `SELECT id,project,stage,${lastActivity} AS at,
+      substr(json_extract(data,'$.spec.goal'),1,180) AS goal,
+      coalesce(json_extract(data,'$.calls'),0) AS calls,
+      coalesce(json_array_length(data,'$.journal.steps'),0) AS saved,
+      coalesce(json_array_length(data,'$.jobs'),0) AS total,
+      (SELECT count(*) FROM json_each(runs.data,'$.jobs') WHERE json_extract(value,'$.state')='done') AS finished
+      FROM runs WHERE ${pending}
+      ORDER BY ${lastActivity} DESC,id LIMIT ? OFFSET ?`,
+      )
+      .all(backlogLimit, offset)
+      .map((row) => ({
+        id: String(row.id),
+        projectId: String(row.project),
+        stage: row.stage as Run['stage'],
+        at: Number(row.at),
+        goal: String(row.goal),
+        saved: Number(row.saved),
+        total: Number(row.total),
+        finished: Number(row.finished),
+        calls: Number(row.calls),
+      }))
+  }
+  hasPending(id: string) {
+    return !!this.db.prepare('SELECT 1 FROM runs WHERE id=? AND ' + pending).get(id)
+  }
   history(project: string, keyword = '', filter = 'all'): Snapshot['history'] {
     return this.db
       .prepare(
         `SELECT id,created,stage,substr(json_extract(data,'$.spec.goal'),1,280) goal FROM runs
-         WHERE project=? AND (?='all' OR stage=? OR (?='failed' AND stage IN ('interrupted','stopped','rejected')))
+         WHERE project=? AND (?='all' OR stage=? OR (?='failed' AND stage IN ('interrupted','stopped','rejected','shelved')))
          AND (?='' OR instr(lower(json_extract(data,'$.spec.goal')),lower(?))>0
               OR instr(lower(json_extract(data,'$.result')),lower(?))>0)
          ORDER BY created DESC, rowid DESC LIMIT 100`,

@@ -1,0 +1,60 @@
+{
+  "startedWorkerSHA256": "83bb975024fc1a8f5f07c51d011454cecd00c2bbf2c3537d136e8d024eb98fe0",
+  "startedUiSHA256": "c405a342d0aaf23b143bbf31cf72a5ae2a1b62d3c830e1b662249f3d15742583",
+  "upgradedBeforeResume": true,
+  "workerSHA256": "82419115ea1b10e526baf609db4a9166c82d6d0978ee7c65c7ac24beee411149",
+  "uiSHA256": "7640dd74275a72f52b20bc7cd94d3c7c54d486cbbc6c0c0d81d5331cd1265b13",
+  "platform": "Windows desktop · isolated debug host · Codex CLI",
+  "timeZone": "Asia/Shanghai",
+  "savedAt": "2026-12-20T09:49:26.676Z",
+  "confirmedAt": "2026-12-20T16:01:02.340Z",
+  "approvedAt": "2026-12-20T16:01:28.674Z",
+  "localCalendarDays": 1,
+  "offlineMs": 22295664,
+  "lastActiveMs": 49383,
+  "totalActiveMs": 75431,
+  "reused": 2,
+  "initialCalls": 2,
+  "newCalls": 1,
+  "inputsUnchanged": true,
+  "noReplay": true,
+  "output": "seats.txt",
+  "value": 42,
+  "outputSHA256": "73475cb40a568e8da8a045ced110137e159f890ac4da883b6b17dc651b3a8049",
+  "calls": [
+    {
+      "sequence": 1,
+      "role": "leader",
+      "activity": "plan",
+      "at": "2026-12-20T09:48:39.048Z",
+      "ok": true,
+      "ms": 25157,
+      "inputTokens": 13731,
+      "outputTokens": 166,
+      "billing": "subscription"
+    },
+    {
+      "sequence": 2,
+      "role": "analyst",
+      "job": "a",
+      "activity": "work",
+      "at": "2026-12-20T09:49:04.217Z",
+      "ok": true,
+      "ms": 22445,
+      "inputTokens": 13883,
+      "outputTokens": 45,
+      "billing": "subscription"
+    },
+    {
+      "sequence": 3,
+      "role": "reviewer",
+      "activity": "review",
+      "at": "2026-12-20T16:01:05.632Z",
+      "ok": true,
+      "ms": 22151,
+      "inputTokens": 13629,
+      "outputTokens": 106,
+      "billing": "subscription"
+    }
+  ]
+}

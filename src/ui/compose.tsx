@@ -33,6 +33,7 @@ import {
 } from '../shared'
 import { Roster, roster } from './roster'
 import { MemoryPicker } from './memory'
+import { ruleLabel, textRule } from '../core/acceptance'
 import { family } from '../core/team'
 import { CodexAction } from './codex'
 import { act, currentProject, emptySpec, Modal } from './common'
@@ -40,7 +41,7 @@ import { act, currentProject, emptySpec, Modal } from './common'
 const examples = [
   [
     '并行创作',
-    '为社区图书馆准备两份中文文案。请分成两个互不依赖的并行任务。Designer 在 welcome.md 写一句欢迎语，Analyst 在 hours.txt 写开放时间，周二至周日 9:00 至 17:00，周一闭馆。审核后交付这两个文件。',
+    '为社区图书馆并行准备两份中文文案。welcome.md 写一句欢迎语，hours.txt 写开放时间，周二至周日 9:00 至 17:00，周一闭馆。审核后交付这两个文件。',
     FilePlus2,
     '并行生成两份图书馆文案',
   ],
@@ -51,10 +52,10 @@ const examples = [
     '检查逻辑与可维护性',
   ],
   [
-    '技术方案',
-    '为一个离线优先的个人读书笔记工具设计技术方案。让架构师与设计师分别拟定数据结构和交互流程，合并为一份简明的方案 design.md。',
+    '核对争议',
+    '为社区能源站写一份不超过 100 字的光伏计费公示，只交付 meter.txt。原始读数为 1875 Wh，旧汇总误标成 1875 kWh。单价为每千瓦时 1.20 元，按原始电量计费。草稿先把电量四舍五入再计费，两种算法金额不同。请核清分歧，写明电量、单价、金额与依据。电量和金额展示两位小数。',
     Workflow,
-    '协作设计离线笔记工具',
+    '让团队自主核对电量与计费口径',
   ],
 ] as const
 
@@ -70,6 +71,7 @@ export function Compose({
   config: () => void
 }) {
   const [spec, set] = useState<RequestSpec>(seed || emptySpec)
+  const rule = textRule(spec)
   const [modal, open] = useState('')
   const [files, load] = useState<{ files: string[]; truncated: boolean }>()
   const [query, filter] = useState('')
@@ -277,7 +279,14 @@ export function Compose({
           <ChevronDown size={13} />
         </button>
         {(notes.length > 0 || outdated) && (
-          <button className="bare memory-link" onClick={() => open('memory')}>
+          <button
+            className="bare memory-link"
+            onClick={() => open('memory')}
+            aria-label={
+              outdated ? '重新选择记忆' : '记忆 ' + selectedNotes.length + ' / ' + notes.length
+            }
+          >
+            {!outdated && spec.useMemory && spec.smartMemory && '智能'}
             {outdated ? '重新选择记忆' : '记忆 ' + selectedNotes.length + ' / ' + notes.length}
             <ChevronDown size={13} />
           </button>
@@ -447,6 +456,7 @@ export function Compose({
               onChange={(e) =>
                 setSpec({
                   useMemory: e.target.checked,
+                  smartMemory: spec.memoryIds?.length ? spec.smartMemory : true,
                   memoryIds: spec.memoryIds?.length ? spec.memoryIds : undefined,
                 })
               }
@@ -536,6 +546,13 @@ export function Compose({
                   </p>
                 )}
                 <p>
+                  {!spec.consultation && (
+                    <span className="consult-summary">
+                      {spec.dialogueRounds === 0 || spec.calls < 5
+                        ? '本轮不安排自主问答'
+                        : '按需协商 · 每项最多 ' + (spec.dialogueRounds ?? 3) + ' 轮，计入总调用上限'}
+                    </span>
+                  )}
                   {spec.consultation && (
                     <span className="consult-summary">
                       指定问答　{team.pool.find((r) => r.id === spec.consultation?.from)?.name} →{' '}
@@ -550,6 +567,7 @@ export function Compose({
                     : '只读，不写入文件'}
                   。{spec.folder && spec.allowFiles ? '限定目录 ' + spec.folder + '/。' : ''}
                 </p>
+                {rule && <p className="consult-summary">{ruleLabel(rule)}</p>}
                 {preview && (preview.memory || preview.files.length > 0) && (
                   <SharedContent preview={preview} />
                 )}

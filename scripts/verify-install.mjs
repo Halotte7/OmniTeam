@@ -6,7 +6,7 @@ import { copyFileSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
-import { seedUpgrade, inspectUpgrade } from './upgrade-data.mjs'
+import { seedUpgrade, inspectUpgrade, carryDialogue } from './upgrade-data.mjs'
 
 if (process.platform !== 'win32') throw Error('Verify on Windows')
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -23,6 +23,7 @@ const initialState = installed()
 const supported = {
   '0.2.0': '427a515018cb348ccdaba995bb0f557c403ebf6ba54e5a6a62dba4b998bdb4e3',
   '0.3.0': '1faabeeffdfe9b2e9d026cb830b0b33fab6191674a3eac14c763627b4b74578e',
+  '0.4.0': 'bb788702e490a6e906a9ff7f1ebe7612f4a29b40af88439b78353499e551de94',
   '0.3.1': 'e28bb33c1ad278db8b369b8bd29ee6be9d5de7f20d99140042822c13211f0720',
 }
 const targetVersions = process.argv.filter((flag) => flag.startsWith('--upgrade-'))
@@ -97,7 +98,12 @@ try {
     seed = await seedUpgrade(target, home, from)
     console.log('OK', from, 'clean install, three calls and a pending proposal with no files written')
   }
-  run(staged, [...installArgs, '/LOG=' + resolve('.cache', 'install.log')])
+  const upgradeNow = () => run(staged, [...installArgs, '/LOG=' + resolve('.cache', 'install.log')])
+  if (from === '0.4.0') {
+    const extra = join(home, 'legacy-session')
+    mkdirSync(extra)
+    await carryDialogue(target, extra, upgradeNow)
+  } else upgradeNow()
   verify(target)
   if (seed) {
     await inspectUpgrade(target, home, seed)

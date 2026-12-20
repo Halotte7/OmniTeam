@@ -2,32 +2,43 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Watch the demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
+[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Watch the 87-second demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
 
 OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared goal. Pick the files they can read, select the providers you trust, and give the team a call limit. A leader assigns tasks, specialists exchange work, and a reviewer checks the combined proposal. You see the proposed diff before anything reaches your project.
 
-![A real Codex run with a leader, two parallel specialists and an independent review](docs/media/team.png)
+![A Windows session with the task, actual handoffs and floating monitor](docs/media/coordination.png)
 
 ## First run
 
-1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.4.0/OmniTeam-0.4.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.4.0/OmniTeam-0.4.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.5.0/OmniTeam-0.5.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.5.0/OmniTeam-0.5.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. In **模型连接** (Connections), use a signed-in [Codex CLI](https://developers.openai.com/codex/auth/), select an installed Ollama model, or enter your own API key and current prices. The interface is in Simplified Chinese. Paid API routing starts disabled.
-3. Choose **新建项目** (New project) in the project menu. Try **并行创作** (Parallel writing) in an empty project. Check the recipients, files and budget in the confirmation dialog.
+3. Choose **新建项目** (New project) in the project menu. Try **核对争议** (Check conflicting readings) or **并行创作** (Parallel writing) with **自动组队** (Automatic team). Check the recipients, files and budget in the confirmation dialog.
 4. Open **悬浮挂件** (Monitor) to follow the handoffs. Inspect **文件变更** (Changes), then accept or reject the proposal. For a read-only report, turn off file proposals before starting.
 
 **Double-click to start.** The app includes its own runtime. Install the official Codex CLI separately. If ChatGPT is already signed in, OmniTeam detects it on startup. In **模型连接**, choose **试运行** for a real, opt-in verification that consumes subscription usage. **查询额度** requests a time-limited usage snapshot through the [official app server](https://developers.openai.com/codex/app-server/). If Windows blocks the CLI's data directory, try the standard installation first. The optional independent sign-in uses its own application directory. See [troubleshooting](docs/INSTALL.md#troubleshooting).
 
-## Follow a team in 0.4
+## What happens after you give the team a goal?
 
-| What you want to check | Where to look |
+Try a conflicting meter reading. The original was 1,875 Wh and the summary says 1,875 kWh. A draft rounds to two decimal places before billing. Select **核对争议** for a notice in `meter.txt`. The confirmation dialog shows the local check for a maximum of 100 non-whitespace characters. With a rate of 1.20 per kWh and a rule to bill before rounding, the notice should display **1.88 kWh** and charge **2.25**. The team chooses its participants. A straightforward run can finish without any questions.
+
+| In 0.5 | What you can see or control |
 | --- | --- |
-| Who is working or waiting? | Switch the monitor between members and messages. Click a member to filter, then a message to locate the original. Select its model name for the receipt. The eye button hides the task and text. |
-| Did the writer actually ask a colleague? | In **本轮团队 → 指定范围**, pick two or more workers, then **指定一次成员问答**. The first worker asks a question, the second answers, and the first receives the reply before drafting. Allow at least two extra calls. |
-| Who is allowed to review? | **跨服务商独立审核** reserves one known provider group for review. It cannot write drafts or take over their retries. OpenAI and Codex share a group. All local Ollama connections share another. Custom gateways are excluded. |
-| Which context will be sent? | Filter project memory by fact, decision, rule or term. Select individual entries per run. Saved review suggestions default to manual sharing. Expand the complete text before authorizing a task. |
-| Can a stopped run continue? | **从断点继续** shows saved work and remaining calls when recovery is possible. Review the current inputs and saved proposals. A depleted allowance requires an explicit increase, up to 40 calls total. The dollar budget stays fixed. Nothing restarts automatically. Recovered writes require approval even in automatic mode. |
+| Who decides whom to ask? | A worker can ask an eligible colleague, follow up, or consult a third specialist. The lead can do the same during revision. By default each task and each revision allows up to three questions. **本轮团队** sets 0–4. One round needs two extra calls within the existing limit. |
+| What if a reply is missing? | Exact echoes fail validation. If an optional consultation cannot return a usable answer, the requester can reassess or ask someone else. A system notice marks the gap. The reviewer receives the evidence and any missing checks. |
+| What leaves the project? | **智能匹配** keeps the project brief and active automatic rules. It ranks up to six other notes by the goal, selected filenames and project aliases such as `PV = 光伏`. Inspect the matches or change the selection before confirming. The matching step runs locally. |
+| How do I follow the discussion? | The floating monitor shows actual participants and the latest direction of transfer. **交接** traces the team, one task or its review. **消息** filters by member. Open an item in the main window to find the previous question or inspect its model receipt. |
+| Can I finish tomorrow? | Press **暂存** and wait for **已暂存**. The scheduler stops dispatching and collects in-flight responses. Reopen **待办任务**, select the project task and verify the saved scope. **确认续跑** sends only unfinished work. Recovered writes always require approval. |
 
-[Member settings](docs/media/consultation.png) · [Messages](docs/media/monitor-exchange.png) · [Project memory](docs/media/memory.png) · [Independent review](docs/media/mixed-exchange.png) · [Usage](docs/media/mixed-usage.png) · [Delivery](docs/media/mixed-delivery.png) · [Local report](docs/media/mixed-report.png)
+[Memory matches](docs/media/recall.png) · [Floating monitor](docs/media/relay.png) · [Handoffs](docs/media/handoffs.png) · [Next-day recovery](docs/media/resume.png) · [Verification](docs/VALIDATION.md)
+
+<details>
+<summary>Watch the monitor follow two rounds of questions and a review (19 seconds)</summary>
+
+![A local Qwen draft is returned for revision. The lead consults a researcher and an analyst, then submits the revision.](docs/media/handoff.gif)
+
+[Read all ten messages and nine receipts](docs/media/autonomy-receipts.json) · [Compare the goal-only run](docs/media/goal-only-receipts.json) · [Model switch](docs/media/reviewed-team-receipts.json) · [Mixed team given just a goal](docs/media/direct-team-receipts.json)
+
+</details>
 
 ## Working on the desktop
 
@@ -35,13 +46,14 @@ OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared 
 - Press `Ctrl + K` to search goals and deliveries in this project. **继续协作** opens a new read-only task with a removable excerpt of the reviewed result. Files, project memory and API budgets start cleared.
 - Switch between light and dark themes in the sidebar. Navigation collapses on narrow screens.
 
-[Workspace](docs/media/workspace.png) · [Assignments](docs/media/plan.png) · [Monitor](docs/media/monitor.png) · [Approval](docs/media/approval.png) · [Recorded receipts](docs/media/codex-receipts.json)
+Earlier runs · [Workspace](docs/media/workspace.png) · [Assignments](docs/media/plan.png) · [Monitor](docs/media/monitor.png) · [Approval](docs/media/approval.png) · [Recorded receipts](docs/media/codex-receipts.json)
 
 ## How the team works
 
-- A validated task graph, parallel execution, dependency handoffs, one direct question per job, conflict arbitration and up to two revision rounds. Multiple roles can share a model or use different providers.
+- The leader builds a validated task graph. Independent work runs in parallel. Downstream workers receive the upstream reports and drafts. Different proposals for a path go to arbitration. The reviewer can require up to two revisions. The permission dialog flags supported Chinese whole-file character limits. With local corrections the combined maximum is three revisions, within the original call and spending limits.
+- All roles use separate calls. For independent cross-provider review, **跨服务商独立审核** reserves a known operator group for the reviewer. Codex and OpenAI share a group, all local Ollama models share another, and custom gateways are excluded. One explicitly named question and answer remains available in the advanced settings.
 - Seven built-in roles, editable duties, custom roles and optional model pins. Routing scores L1–L3 capability, speed, reliability, price and cooldown. The timeline matches dispatches with returned receipts and flags missing data.
-- A separate draggable, zoomable, always-on-top monitor with pause, resume and stop. Pausing blocks new calls. Already dispatched requests can still incur usage.
+- Drag, zoom or collapse the always-on-top monitor. The eye icon hides task and message text. Pause prevents new calls. Stop cancels pending requests and prevents delivery. A dispatched request can still consume allowance.
 - Selected UTF-8 files, switchable project memory, local SQLite history and private Git worktrees. No commands from model output run on the host. Automatic delivery is limited to a narrow set of newly created plain text documents. Overwrites, code and configuration still need approval.
 - A local call limit and an estimated API budget. Token counts use provider receipts. Missing costs and subscription balances stay **unknown**. The provider's bill is authoritative.
 
@@ -65,7 +77,7 @@ npm test
 npm start
 ```
 
-`npm run smoke` builds the Windows test app and exercises both windows against a disposable service fixture. After that, `npm run verify:monitor`, `npm run verify:workflow`, `npm run verify:restart` and `npm run verify:soak` check the monitor, memory, recovery and full call limits without credentials. `npm run dist` creates the installer, ZIP and checksums in `release/`. The first Windows build downloads checksum-pinned Node.js and WebView2 SDK archives. `npm run verify:codex -- --release --quota --probe --confirm-subscription` runs a live check against the matching installed EXE. It consumes subscription usage. An experimental Electron host is available from source on other operating systems.
+`npm run smoke` builds the Windows test app and exercises both windows against a disposable service fixture. After that, `npm run verify:monitor`, `npm run verify:workflow`, `npm run verify:continuity`, `npm run verify:restart` and `npm run verify:soak` check the monitor, memory, recovery and full call limits without credentials. `npm run dist` creates the installer, ZIP and checksums in `release/`. The first Windows build downloads checksum-pinned Node.js and WebView2 SDK archives. `npm run verify:codex -- --release --quota --probe --confirm-subscription` runs a live check against the matching installed EXE. It consumes subscription usage. An experimental Electron host is available from source on other operating systems.
 
 [Installation and providers](docs/INSTALL.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 

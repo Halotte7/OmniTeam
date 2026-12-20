@@ -7,20 +7,20 @@
 推荐使用更新后的 Windows 11 x64，已验证环境为 Windows 11。安装程序允许 Windows 10 及以上版本。应用依赖当前用户可用的 [.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework) 和 [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如希望保存 Git 历史，请安装 [Git for Windows](https://git-scm.com/download/win)。没有 Git 时，每份稿件保存在独立目录。
 
 1. 从 [GitHub Releases](https://github.com/Halotte7/OmniTeam/releases) 获取一个 Windows 构建和 `SHA256SUMS.txt`。预览版未签名。使用 PowerShell 核对文件，结果应与同版本清单一致。若不一致请不要运行。
-2. 运行 `OmniTeam-0.4.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.4.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
+2. 运行 `OmniTeam-0.5.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.5.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
 3. 选中桌面快捷方式选项，也可以从开始菜单打开。双击 `OmniTeam.exe` 即可，应用已带 Node.js 运行时。请保留同目录的 `runtime`、`ui`、`worker.cjs` 等文件。
 4. 首次进入时打开「模型连接」。只配置你愿意分享内容的服务。不需要账户的本地方案见下文。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.4.0-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.4.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.5.0-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.5.0-Windows-x64.zip
 ```
 
 The installer and ZIP share the same per-user data. The portable ZIP refers to the program files. It still saves data under Local AppData. The installer supports `/STANDALONE=1` to skip the uninstall registry entry and shortcuts, while retaining an uninstaller inside the chosen folder. This mode has been tested in an isolated directory. The standard per-user installer was also tested with its Start menu and optional desktop shortcuts. Both launch the native EXE directly.
 
-### 从 0.2.x 或 0.3.x 升级
+### 从 0.2、0.3 或 0.4 升级
 
-先完成或停止正在运行的任务，备份重要项目，关闭主窗口，再运行新版安装包，沿用原安装位置。应用数据独立保存在 `%LOCALAPPDATA%\OmniTeam\data`。已验证旧版待审批任务能保留，升级不会代你同意写入。没有写后核对时间的旧记录可以打开「交付结果 → 核对现状」检查当前内容。0.3 及更早版本的任务没有保存分步记录，无法从断点继续。
+先完成或停止正在运行的任务，备份重要项目，关闭主窗口，再运行新版安装包，沿用原安装位置。应用数据独立保存在 `%LOCALAPPDATA%\OmniTeam\data`。已验证旧版待审批任务能保留，升级不会代你同意写入。没有写后核对时间的旧记录可以打开「交付结果 → 核对现状」检查当前内容。0.3 及更早版本的任务没有保存分步记录，无法从断点继续。0.4 的已保存进度沿用原问答协议和授权，升级不会自动给旧任务增加协商轮次。
 
 Open the new installer with the old workspace closed. Keep the same install directory. A second launch restores the existing window. If you close it during a task, the Windows host asks whether to stop and quit. Choose **否** to minimize and keep working, or **取消** to stay in the workspace.
 
@@ -73,6 +73,8 @@ ollama list
 
 在「模型连接 → 添加模型」选择 Ollama，点击「读取本地模型」选择已下载的模型。系统默认使用 `127.0.0.1:11434`，可以为每个连接单独选择 1024 至 65535 范围内的本机端口，发送任务前通过 `/api/show` 检查元数据，阻止标有 cloud 或返回远程来源的模型。只用本地模型时请在确认页勾选「仅限本地」，调度器也会拒绝混入任何外部通道。**API 预算为零仍可使用已授权的订阅 CLI**。
 
+如果本机 CPU 负担过大，可以在连接设置里限制线程数。以桌面仍可流畅操作为准，留空使用服务端默认值。挂件和主窗里的「已收」数字来自 [Ollama 流式响应](https://docs.ollama.com/api/streaming)的正文大小，Token 只根据正式回执累计。小模型可能误算、跑题或超时，重要结果请自行核对。需要备用模型时，在授权页同时选中另一条满足同一能力要求的连接。
+
 This example is a compact test model. Use a model with sufficient context and instruction-following ability for your project. Ollama must support [structured outputs](https://docs.ollama.com/capabilities/structured-outputs). The host daemon and local model files are part of your trust boundary. See [Ollama cloud](https://docs.ollama.com/cloud).
 
 ### API
@@ -112,28 +114,43 @@ Open the floating monitor with **悬浮挂件**. Drag its title area, resize wit
 
 复用和继续协作默认只勾选上一轮的候选连接，旧记录按已返回的回执恢复。新添加的模型要在确认页显式勾选。如果连接现在不可用，重新选择后再运行。
 
+### 让成员自主协商
+
+新任务保留「自动组队」即可。输入要达成的结果、可用证据和验收方式，无需在任务中填写成员名。负责人分配任务，成员根据未解决的问题选择同事。对方也可以先向第三人核实，再回答原问题。证据足够时不会强制发起问答。
+
+「本轮团队 → 自主协商」默认每个子任务和每次审核修订最多 3 轮，可关闭或设为 1 至 4 轮。单个子任务、一次问答、一次独立审核加上规划至少需要 5 次调用。每增加一轮问答需要再留 2 次，重试也占用调用次数。上限不够时优先保留交付和审核。若可选的咨询失败，交接记录会标明“未答复”，提问者可重新选择。指定问答与独立审核仍需要有效回复。
+
+对于“只交付一个文本文件 greeting.txt。”这样的明确目标，授权页会显示「本机核验」。模型只在摘要里提及文件名、内容全为空白或多交文件时，会被退回。写明“写一份不超过 100 字的公示，只交付 meter.txt。”时还会显示长度上限，按 Unicode 码点计数，忽略空白，标点和数字计入长度。草稿超限会交还负责人修订，修订后仍需独立审核。本机与审核员各最多要求两次修订，合计最多三次，仍受原调用次数和 API 预算限制。如果没有看到长度上限（例如限制只针对某段、涉及多个文件或指定了子目录），请在审批时自行核实字数。
+
 ### 看懂成员和消息
 
-挂件「成员」优先显示正在执行的成员。等待答复、等待重试、完成和仍有请求在途是不同状态。计时从实际派发开始。折叠后可暂停、恢复或终止，暂停只会停止新的派发。拖动标题栏移动，使用加减按钮缩放。隐藏正文会清空挂件中的任务、问题和回复，成员名、模型和统计仍然可见。
+挂件「协作」把执行中的成员排在前面。提问、转询、追问、答复和交付都带方向。点击顶部最新交接，或打开「交接」选择全部、单个子任务或审核与修订。系统只列出实际发生的事件。
 
-- 点「成员」中的某个人，查看其发出及收到的消息。「消息」按最新在前排列。
-- 点一条消息，在主窗定位原文。点右侧模型名打开调用明细，「回到这条消息」保留原筛选。主窗可以另按子任务筛选。
+- 点成员查看真实往来。「消息」按最新在前排列。点一条消息在主窗定位原文，点引用回到所答的问题。点模型名查看调用回执。
+- 拖动标题栏移动，用加减按钮缩放。折叠后仍可暂停、恢复、暂存和终止。点眼睛隐藏任务与消息正文，成员名、模型和统计仍可见。
+- 暂停阻止继续派发，已发出的请求仍可能产生用量。紧急停止会取消在途请求，阻止写入项目。
 - 从「本轮团队 → 指定范围」选择至少两人。开启「每位选中成员都要有任务」后，负责人漏派会被拦截。「指定一次成员问答」同时启用全员参与。选择提问人和答复人后，前者会在首个子任务中提问，再用后者的回复起草。默认模式允许成员在需要时自行提问。
 - 全员参与最多选 6 位工作成员。两人加规划、问答和审核至少需要 6 次调用。建议为重试、冲突和修订预留余量。调用上限为 40 次，每次请求可在「运行限制」选择 4、10 或 20 分钟超时。
 
 ### 项目记忆的范围
 
+新任务默认使用「智能匹配」。系统先保留项目笔记和允许自动共享的约束，再按目标和选中的文件名在本地检索，最多补充 6 条记忆。把 `PV = 光伏` 或 `地源热泵（GSHP）` 保存成术语，之后用任一侧的词就能查到另一侧。匹配基于词语和显式别名，不调用远端模型。英文缩写、版本号和有编号的对象会尽量区分。相近意思可能漏选，通用词也可能误选。点击「记忆」核对建议和匹配理由，直接修改勾选会切到手动选择。
+
 「项目记忆」保留旧版项目笔记，可新增、搜索和编辑事实、术语、决策与约束。每个项目最多 60 个条目，包含已归档项。按需共享的条目默认不勾选。归档后不能选入任务，可以恢复或确认删除。删除条目不清除历史任务，也不能撤回已经发出的请求。
 
 审核员的建议要在交付完成后手动采纳，默认勾选「新任务默认不共享」。点击「来自审核」打开尚未删除的来源任务。编辑后会标注来源已修订。任务输入框下方的「记忆」可以逐条选择、清空或恢复默认。项目笔记加选中的条目合计最多 10,000 字符，确认页可展开全文。不要在项目记忆里保存密钥。
 
-### 停止后继续
+### 隔日继续与中断恢复
 
-1. 重新打开项目，选择停止、失败或意外中断的任务。有可用的已验证步骤时会显示「从断点继续」或阻止续跑的原因。审批中的任务仍需直接处理审批。
-2. 预览已确认的内容、原有连接、历史交接和保存的文件草稿。未完成的步骤可能需要重发。中断前已经派发但没收到回执的请求可能已消耗用量。
+要在今天收工，点主窗或挂件上的「暂存」。等待在途请求结束并显示「已暂存」后再退出，若需立即取消可用紧急停止。挂件上的「查看」会带回主窗口。
+
+1. 重新打开应用，点侧栏「待办任务」。列表包含所有项目的暂存、中断、可恢复的失败或停止任务，以及待批准的提案。选中一条，查看停在哪里、已保存的回复和剩余次数。有可用的已验证步骤时会显示「从断点继续」或阻止续跑的原因。审批中的任务仍需直接处理审批。
+2. 点「从断点继续」，预览已确认的内容、原有连接、历史交接和保存的文件草稿。智能匹配的记忆范围已固定，后来新增的记录不会加入这次续跑。未完成的步骤可能需要重发。中断前已经派发但没收到回执的请求可能已消耗用量。
 3. 点击「确认续跑」。已经验证并匹配的回复可以复用。原调用次数、用量和预算继续累计。文件改动始终需要重新审批。
 4. 如果任务只是用完了调用次数，且仍有可复用步骤，可以点「追加授权」，选择额外次数并核对新的总数，原 API 金额预算保持不变。取消不会发出调用。总上限始终为 40 次。
 5. 输入、角色或连接设置发生变化，已达到 40 次，或付费调用没有可用的费用或完整用量证据时，系统可能拒绝续跑。请先检查文件和服务商账单。可用「复用任务」重新核对范围，另开一轮。
+
+The team chooses when and whom to ask. The monitor's **交接** tab follows actual handoffs. To finish on another day, press **暂存** and wait for **已暂存**. Reopen **待办任务**, inspect the saved context and confirm recovery. If an input or a connection changed, restore it or start a separate task with a new preview. No provider request is replayed merely by opening a run.
 
 ### 混合团队示例
 

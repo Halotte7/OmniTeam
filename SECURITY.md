@@ -8,7 +8,7 @@ Please report issues privately using GitHub's security reporting option when ava
 
 ## What leaves the device
 
-- The workspace previews the selected files and enabled memory locally. Dispatch is blocked if the goal, project, shared files, memory or referenced text no longer match that preview. Team replies are produced after dispatch and can pass between authorized models.
+- The workspace previews the selected files and enabled memory locally. Eligible teammates can consult one another within the approved roster and call cap. A question can include previous answers and task evidence. The reviewer is excluded from the autonomous drafting roster. Dispatch is blocked if the goal, project, shared files, memory or referenced text no longer match that preview. Team replies are produced after dispatch and can pass between authorized models.
 - Each authorized connection may receive the goal, role instructions, selected file paths and contents, enabled project memory and relevant team messages. Fallback routes can cross providers within this list. Check the recipients before confirming each run.
 - The local-only switch excludes external API and subscription profiles at dispatch. Ollama is contacted on loopback. Remote tags and remote metadata are rejected before sending the prompt. Use a trusted daemon with cloud features disabled for sensitive work.
 - Official CLIs manage their own identity, telemetry and retention. OmniTeam checks login status through supported commands where available. Older Kimi Code builds and Zcode use prompt arguments visible to local process monitors. Their login type and extra charges require user confirmation. Test them only with non-sensitive content and a clean configuration.
@@ -28,12 +28,15 @@ The independent Codex sign-in uses a private `.codex-cli` directory under the ap
 
 Validated steps of a stopped, failed or interrupted run can include draft file contents. These records live in the same local database as the task history. Only the main window can request a recovery preview. A recovered task may send the original context and accepted work to the previously authorized providers again. Review local CLI identities and account usage before confirming. Previously issued requests can still consume allowance. File changes after recovery always require approval. The call count can grow only after the previous allowance is exhausted and the user approves the exact increase. The maximum is 40 total and the original API budget remains in force.
 
+Automatic matching runs locally against the current project. It excludes archived and manual-only notes, even as sources of aliases. Check the resulting list before dispatch. Explicit manual sharing can include on-demand entries. Saved runs retain their original selection and content checks.
+
 Adopting a review suggestion into project memory is optional. The selection defaults to manual sharing. Excluding or archiving a note affects future prompts. Existing tasks and exported copies may still contain related material. The monitor's privacy button hides message text and the goal, while role names, model names and usage remain visible.
 
 ## Operational limits
 
 - Only selected UTF-8 text can be replaced. File checks reject links, hard links, hidden paths, common secrets and unsafe Windows names. Secret detection is heuristic. Review material yourself before sharing.
 - The engine treats model output as proposals. It never runs generated code, grants arbitrary shell access or requests deletion of project files. Overwrites and proposed code always require approval. New low-risk text can be delivered after review only if you enable auto mode. Filenames such as agent instructions, build lists and dependency lists are excluded.
+- A parked or interrupted run can retain validated draft text in its private SQLite journal. Closing an app does not revoke data received by a provider. Reopening a task never confirms a dispatch or a write. An interrupted call may still incur usage.
 - The monitor can control dispatch and windows. It cannot approve proposals, read full change sets, edit model settings or manage projects. The release build has no built-in debugging port.
 - Draft isolation and CLI tool restrictions reduce exposure. They do not provide a security boundary against malicious binaries, user-installed extensions, compromised daemons, local processes racing filesystem operations or hostile administrators. Do not open an untrusted application or system directory as a project.
 - The preview is unsigned. Verify published SHA-256 hashes before use. Build from reviewed sources if publisher identity is material.

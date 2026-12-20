@@ -110,6 +110,7 @@ function save(r: Run) {
 export function snapshot(panel = false): Snapshot {
   const stored = activeId ? db.run(activeId) : undefined
   const run: Run | undefined = stored ? publicRun(stored) : undefined
+  if (run) current?.showTransfers(run)
   const display = { busy: !!current, widget, small, scale, concealed }
   if (panel) {
     // The monitor needs a goal, role names and receipts, never the project paths,
@@ -129,7 +130,7 @@ export function snapshot(panel = false): Snapshot {
       if (concealed || small) {
         run.spec.goal = ''
         run.jobs = run.jobs.map((j) => ({ ...j, task: '', summary: undefined }))
-        run.events = run.events.map((e) => ({ ...e, text: '' }))
+        run.events = run.events.map((e) => ({ ...e, text: '', blocker: undefined }))
       }
       run.roles = run.roles.map((r) => ({ ...r, duty: '', pin: null }))
     }
@@ -160,6 +161,7 @@ export function snapshot(panel = false): Snapshot {
     roles,
     run,
     history: db.history(projectId),
+    backlog: db.backlogCount(),
     status,
     theme: db.get<'light' | 'dark'>('theme', 'light'),
     codexTests: tests,
@@ -177,7 +179,8 @@ function selectProject(value: string) {
   if (!projects.some((p) => p.id === value)) throw Error('项目不存在')
   projectId = value
   db.put('project', value)
-  activeId = db.history(value)[0]?.id || ''
+  const last = db.get<string>('lastTask:' + value, '')
+  activeId = (last && db.run(last)?.projectId === value ? last : db.history(value)[0]?.id) || ''
 }
 function addProject(dir: string) {
   const root = rootPath(dir)
@@ -384,6 +387,7 @@ function prepare(data: unknown, saved?: StoredRun, additional?: number) {
         .optional(),
     })
     .parse(data)
+  if (!saved && !spec.consultation) spec.dialogueRounds ??= 3
   validateContext(id, spec)
   if (!sharedDigest) throw Error('请先预览本轮共享内容')
   const enabled = profiles.filter(
@@ -410,6 +414,7 @@ function prepare(data: unknown, saved?: StoredRun, additional?: number) {
     expectedContext: sharedDigest,
     spec,
     save,
+    refresh: notify,
     invoke: async (p, ...args) => {
       try {
         return await invoke(p, ...args)
@@ -470,6 +475,7 @@ function continueTask(data: unknown, preview: boolean) {
 function launch(engine: Engine) {
   current = engine
   activeId = engine.run.id
+  db.put('lastTask:' + projectId, activeId)
   void engine
     .start()
     .catch(() => {
@@ -506,7 +512,9 @@ async function action(type: string, data: any) {
         !r ||
         r.projectId !== projectId ||
         r.id !== activeId ||
-        (link.event != null && r.events[link.event]?.kind !== 'message') ||
+        (link.event != null &&
+          r.events[link.event]?.kind !== 'message' &&
+          !r.events[link.event]?.unavailable) ||
         (link.role && !r.roles.some((role) => role.id === link.role))
       )
         throw Error('当前任务已切换')
@@ -534,6 +542,22 @@ async function action(type: string, data: any) {
     case 'resume':
       current?.resume()
       break
+    case 'shelve':
+      if (!current || current.run.id !== id.parse(data)) throw Error('任务已切换，无法暂存')
+      current.shelve()
+      break
+    case 'backlog':
+      return db.backlog(z.number().int().nonnegative().max(10000000).parse(data))
+    case 'openPending': {
+      idle()
+      const runId = id.parse(data)
+      const target = db.run(runId)
+      if (!target || !db.hasPending(runId)) throw Error('任务状态已变化，请重新打开待办')
+      selectProject(target.projectId)
+      activeId = target.id
+      db.put('lastTask:' + projectId, activeId)
+      break
+    }
     case 'stop':
       current?.stop()
       break
@@ -805,7 +829,18 @@ export async function dispatch(panel: boolean, type: string, data: unknown) {
   try {
     if (
       panel &&
-      !['main', 'locate', 'conceal', 'small', 'zoom', 'widget', 'pause', 'resume', 'stop'].includes(type)
+      ![
+        'main',
+        'locate',
+        'conceal',
+        'small',
+        'zoom',
+        'widget',
+        'pause',
+        'resume',
+        'shelve',
+        'stop',
+      ].includes(type)
     )
       throw Error('监视器无此权限')
     return { ok: true, value: await action(type, data) }

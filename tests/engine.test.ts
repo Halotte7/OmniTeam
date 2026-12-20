@@ -7,6 +7,9 @@ import { tmpdir } from 'node:os'
 import { mkdtempSync, rmSync, realpathSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { defaultProfile, defaults, previousModels, requestSchema, type RequestSpec } from '../src/shared'
 import { approve, Engine, previewShared, type Setup } from '../src/core/engine'
+import { Store } from '../src/core/store'
+import { checkDelivery, textRule } from '../src/core/acceptance'
+import { draftShape } from '../src/core/shapes'
 import { validatePlan } from '../src/core/protocol'
 import { totals, ConnectionBlocked, RetryLater } from '../src/core/router'
 const plan = {
@@ -699,4 +702,266 @@ test('a user-specified question cannot bypass review separation, worker selectio
   ]) {
     assert.throws(() => new Engine(setup(t, [], { ...spec, ...patch })), /指定问答/)
   }
+})
+
+const capped = {
+  goal: '写一份不超过 5 字的公示，只交付 公示.txt。说明 1 kWh 的价格。',
+  dialogueRounds: 3,
+  folder: '',
+  allowFiles: true,
+}
+const cappedPlan = { ...plan, jobs: [plan.jobs[0]] }
+const notice = (s: string) => output(s, '公示.txt')
+test('only explicit whole-file caps use local checks, counting nonspace Unicode code points', () => {
+  assert.deepEqual(textRule(capped), { path: '公示.txt', max: 5 })
+  assert.equal(checkDelivery(capped, notice('🏠 1 2\r\n元。').files), undefined)
+  const issue = checkDelivery(capped, notice('🏠 1.2 元。').files)
+  assert.match(issue!.feedback, /当前 6 个/)
+  assert.deepEqual(issue!.mustChange, ['公示.txt'])
+  for (const files of [[], notice(' \n').files, output('abc').files])
+    assert.deepEqual(checkDelivery(capped, files)?.mustChange, ['公示.txt'])
+  assert.deepEqual(checkDelivery(capped, [...notice('a').files, ...output('b').files])?.mustChange, [])
+  for (const overrides of [
+    { allowFiles: false },
+    { folder: 'private' },
+    { dialogueRounds: undefined },
+    ...[
+      '标题不超过 5 字，只交付 a.txt。',
+      '一份不超过 5 字的摘要，正文自由，只交付 a.txt。',
+      '写一份不超过 5 字的公示，只交付 a.txt 和 b.txt。',
+      '总字数不超过 5 字，只交付 a.txt，另一份不超过 7 字。',
+      '全文最多5字符，只交付 a.txt.md。',
+      '全文最多5个字节，只交付 a.txt。',
+      '全文最多5个字，只交付 a.txt.bak。',
+      '每段最多5个字，只交付 a.txt。',
+      '交付 a.txt，全文不超过5字。',
+      '只交付 a.txt。',
+      '全文最多5个字，只交付 ../a.txt。',
+    ].map((goal) => ({ goal })),
+  ])
+    assert.equal(textRule({ ...capped, ...overrides })?.max, undefined, JSON.stringify(overrides))
+})
+test('a local rejection triggers a real repair and independent review, including after a restart', async (t) => {
+  const responses = [
+    cappedPlan,
+    notice('123456'),
+    (p: string) => {
+      assert.match(p, /当前 6 个/)
+      engine.shelve()
+      return notice('12 元。')
+    },
+    (p: string) => {
+      assert.match(p, /\(reviewer\)/)
+      assert.match(p, /"content":"12 元。"/)
+      return review
+    },
+  ]
+  const opt = setup(t, responses, { ...capped, calls: 4 })
+  const engine = new Engine(opt)
+  const saved = await engine.start()
+  assert.equal(saved.stage, 'shelved', saved.error)
+  assert.equal(saved.calls, 3)
+  assert.deepEqual(readdirSync(opt.project.root), [])
+  const r = await new Engine({ ...opt, saved }).start()
+  assert.equal(r.stage, 'approval', r.error)
+  assert.equal(r.calls, 4)
+  assert.equal(responses.length, 0)
+  assert.equal(
+    r.events.filter((e) => e.kind === 'issue' && e.from === 'system' && e.text.startsWith('本机核验'))
+      .length,
+    1,
+  )
+  assert.deepEqual(
+    r.events.filter((e) => e.from === 'reviewer' && e.exchange).map((e) => e.exchange),
+    ['approval'],
+  )
+  assert.equal(r.events.filter((e) => e.exchange === 'revision').length, 1)
+  assert.equal(r.changes[0].content, '12 元。')
+  assert.deepEqual(readdirSync(opt.project.root), [])
+})
+test('two overlong revisions or an exhausted call limit cannot auto-deliver', async (t) => {
+  for (const calls of [3, 8]) {
+    const opt = setup(t, [cappedPlan, notice('123456'), notice('1234567'), notice('12345678'), review], {
+      ...capped,
+      calls,
+      mode: 'auto',
+    })
+    const r = await new Engine(opt).start()
+    assert.equal(r.stage, 'failed')
+    assert.match(r.error!, calls === 3 ? /调用次数上限/ : /两轮修订/)
+    assert.ok(!r.events.some((e) => e.exchange === 'approval'))
+    assert.deepEqual(readdirSync(opt.project.root), [])
+    assert.equal(r.calls, Math.min(calls, 4))
+  }
+})
+
+test('a local correction leaves room for two reviewer findings, consultation and restart within twelve calls', async (t) => {
+  const feedback = (text: string, paths: string[] = []) => ({
+    ...review,
+    approved: false,
+    feedback: text,
+    mustChange: paths,
+  })
+  const planAndRepair = [
+    cappedPlan,
+    notice('计费 1.875'),
+    notice('1.875'),
+    feedback('Missing independent checks: unit and rounding'),
+    { message: 'Unit mismatch', ask: { to: 'researcher', question: 'Convert Wh to kWh?' } },
+    { message: '1875 Wh equals 1.875 kWh' },
+    { message: 'Display precision', ask: { to: 'analyst', question: 'How to display 1.875 kWh?' } },
+    { message: 'Show 1.88 but bill before rounding' },
+    notice('1.875'),
+    feedback('Apply display rules everywhere', ['公示.txt']),
+    (p: string) => {
+      assert.match(p, /Show 1.88 but bill before rounding/)
+      assert.match(p, /Conclude now/)
+      return notice('1.88')
+    },
+    review,
+  ]
+  const responses = planAndRepair.slice()
+  const opt = setup(t, responses, { ...capped, calls: 12 })
+  const snapshots: NonNullable<Setup['saved']>[] = []
+  opt.save = (s) => {
+    if (s.journal?.steps.length === snapshots.length + 1) snapshots.push(structuredClone(s))
+  }
+  const original = await new Engine(opt).start()
+  assert.equal(original.stage, 'approval', original.error)
+  assert.equal(snapshots.length, 12)
+  assert.equal(original.revision, 3)
+  const links = (r: typeof original) =>
+    r.events.filter((e) => e.exchange).map((e) => [e.exchange, e.sourceCall, e.replyTo])
+  const expected = links(original)
+  assert.equal(expected.filter((e) => e[0] === 'question').length, 2)
+  const dbPath = join(opt.base, 'recovery.db')
+  for (const [i, snapshot] of snapshots.entries()) {
+    const initial = new Store(dbPath)
+    initial.saveRun(snapshot)
+    initial.close()
+    const next = new Store(dbPath)
+    const saved = next.run(snapshot.id)!
+    next.close()
+    assert.equal(saved.stage, 'interrupted')
+    const rest = planAndRepair.slice(i + 1)
+    const r = await new Engine({
+      ...opt,
+      saved,
+      save: () => {},
+      invoke: async (_p, prompt) => {
+        const reply = rest.shift()
+        assert.ok(reply, 'unplanned request')
+        return {
+          text: JSON.stringify(typeof reply === 'function' ? reply(prompt) : reply),
+          input: 30,
+          output: 20,
+        }
+      },
+    }).start()
+    assert.equal(r.stage, 'approval', String(i + 1) + ' ' + r.error)
+    assert.equal(rest.length, 0)
+    assert.equal(r.calls, 12)
+    assert.equal(r.changes[0].content, '1.88')
+    assert.equal(r.events.filter((e) => e.kind === 'issue' && e.text.startsWith('本机核验')).length, 1)
+    assert.deepEqual(links(r), expected)
+  }
+  assert.deepEqual(readdirSync(opt.project.root), [])
+})
+test('alternating local and reviewer findings stop after three total corrections', async (t) => {
+  const reject = { ...review, approved: false, feedback: 'wrong precision' }
+  const opt = setup(
+    t,
+    [
+      cappedPlan,
+      notice('123456'),
+      notice('12345'),
+      reject,
+      notice('1234567'),
+      notice('2345'),
+      reject,
+      review,
+    ],
+    { ...capped, mode: 'auto' },
+  )
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'failed')
+  assert.equal(r.revision, 3)
+  assert.match(r.error!, /三轮修订/)
+  assert.deepEqual(readdirSync(opt.project.root), [])
+})
+
+test('a single named text file is enforced even without a character count', () => {
+  const spec = { ...capped, goal: '核对记录。只交付一个文本文件 greeting.txt，保留原文。' }
+  assert.equal(textRule(spec)?.path, 'greeting.txt')
+  assert.match(checkDelivery(spec, [])!.feedback, /内容不能为空/)
+  assert.equal(checkDelivery(spec, output('ok', 'greeting.txt').files), undefined)
+  for (const goal of [
+    '请不要只交付 x.txt。',
+    '只交付 x.txt 和 y.txt。',
+    '只交付 x.txt，另交付 z.md。',
+    '只读。只交付 x.txt。',
+    '只交付 ../x.txt。',
+    '只交付 x.txt.bak。',
+    '只交付 x.txt，附上 y.txt。',
+    '全文不超过 10 字，交付 x.txt。',
+  ]) {
+    assert.equal(textRule({ ...spec, goal }), undefined, goal)
+  }
+  const q = draftShape(true, ['analyst'], 'greeting.txt')
+  assert.match(JSON.stringify(q), /greeting\.txt/)
+  assert.match(JSON.stringify(q), /analyst/)
+  assert.doesNotMatch(JSON.stringify(draftShape(false, ['analyst'], 'greeting.txt')), /greeting\.txt/)
+})
+test('a report containing a filename cannot stand in for its missing artifact, even on auto', async (t) => {
+  const empty = { message: 'The result is hello. Saved to greeting.txt.', files: [] }
+  const spec = { ...capped, goal: '只交付一个文本文件 greeting.txt，保留原文。' }
+  const opt = setup(
+    t,
+    [
+      cappedPlan,
+      empty,
+      (s: string) => {
+        assert.match(s, /缺少有效内容/)
+        return output('hello', 'greeting.txt')
+      },
+      review,
+    ],
+    spec,
+  )
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'approval', r.error)
+  assert.equal(r.calls, 4)
+  assert.equal(r.changes[0]?.content, 'hello')
+  assert.equal(r.events.filter((e) => e.exchange === 'approval').length, 1)
+  assert.deepEqual(readdirSync(opt.project.root), [])
+  const denied = setup(t, [cappedPlan, empty, empty, empty, empty], { ...spec, mode: 'auto' })
+  const blocked = await new Engine(denied).start()
+  assert.equal(blocked.stage, 'failed')
+  assert.ok(!blocked.delivery)
+  assert.deepEqual(readdirSync(denied.project.root), [])
+})
+test('generic roster text is rejected before fan-out while previously saved plans stay readable', async (t) => {
+  const generic = {
+    ...cappedPlan,
+    jobs: [{ ...cappedPlan.jobs[0], task: defaults.find((r) => r.id === 'analyst')!.duty }],
+  }
+  const opt = setup(
+    t,
+    [
+      generic,
+      (p: string) => {
+        assert.match(p, /通用职责/)
+        return cappedPlan
+      },
+      notice('5元'),
+      review,
+    ],
+    capped,
+  )
+  const r = await new Engine(opt).start()
+  assert.equal(r.stage, 'approval', r.error)
+  assert.equal(r.calls, 4)
+  assert.equal(r.jobs.length, 1)
+  assert.equal(r.jobs[0].task, 'alpha')
+  assert.doesNotThrow(() => validatePlan(generic, defaults, 2))
 })

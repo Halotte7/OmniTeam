@@ -1,6 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { cleanStep, fingerprint, restart, savedFiles, scope, type StoredRun } from './checkpoint'
+import {
+  cleanStep,
+  fingerprint,
+  restart,
+  savedFiles,
+  scope,
+  trackTime,
+  type StoredRun,
+} from './checkpoint'
 import {
   live,
   callLimit,
@@ -32,8 +40,19 @@ import {
 import { family, reviewBoundary, withinBoundary } from './team'
 import { choose, record, totals, complexity, estimate, ConnectionBlocked, RetryLater } from './router'
 import { applyChanges, checkPath, checkText, proposals, safeAuto, snapshot } from './files'
+import { checkDelivery, textRule } from './acceptance'
 import { Workspace } from './workspace'
 import { selectedMemory } from './memory'
+import { freezeMemory } from './retrieval'
+import {
+  canDiscuss,
+  closeAdvice,
+  Dialogue,
+  NoPeerReply,
+  openAdvice,
+  planningAdvice,
+  reviewEvidence,
+} from './dialogue'
 import {
   answer,
   context,
@@ -58,6 +77,7 @@ export type Setup = {
   base: string
   invoke: Invoke
   save: (r: StoredRun) => void
+  refresh?: () => void
   saved?: StoredRun
   additional?: number
   credentials?: Record<string, string>
@@ -67,16 +87,21 @@ export type Setup = {
 
 // Derive the local preview and the actual provider context from exactly the same
 // representation. Recheck in the constructor, then run only from its memory copy.
-function sharedInput(project: Project, spec: RequestSpec) {
+function sharedInput(project: Project, request: RequestSpec) {
+  const spec = freezeMemory(project, request)
   checkText(spec.goal)
   if (spec.reference) checkText(spec.reference.text)
   const memory = selectedMemory(project, spec)
   const source = snapshot(project.root, spec.selected)
   const ctx = context({ spec }, memory, source)
   const digest = createHash('sha256')
-    .update(JSON.stringify([project.id, ctx]))
+    .update(
+      JSON.stringify(
+        spec.smartMemory && spec.useMemory ? [project.id, ctx, spec.memoryIds] : [project.id, ctx],
+      ),
+    )
     .digest('hex')
-  return { ctx, source, memory, digest }
+  return { ctx, source, memory, digest, spec }
 }
 export function previewShared(project: Project, spec: RequestSpec): SharedPreview {
   const { source, memory, digest } = sharedInput(project, spec)
@@ -101,6 +126,7 @@ export class Engine {
   private origins = new Map<string, number>()
   private ctrl = new AbortController()
   private cancelled = false
+  private defer = new AbortController()
   private waiting = new Set<() => void>()
   private source: Map<string, string>
   private ctx: string
@@ -111,14 +137,25 @@ export class Engine {
   private roles: Role[]
   private team: Role[]
   private maxJobs: number
+  private transfers = new Map<number, number>()
+  // Progress is transient. Project it onto the detached snapshot for the UI,
+  // never onto a journal, model input, receipt or the persisted event stream.
+  showTransfers(snapshot: Run) {
+    if (snapshot.id !== this.run.id || !this.transfers.size) return
+    snapshot.events = snapshot.events.map((e) => {
+      const bytes = e.route && this.transfers.get(e.route.sequence)
+      return bytes && e.route ? { ...e, route: { ...e.route, receivedBytes: bytes } } : e
+    })
+  }
   private options: Setup
   constructor(opt: Setup) {
     this.options = opt
-    const { spec, project, profiles, roles } = opt
+    const { project, profiles, roles } = opt
+    const input = sharedInput(project, opt.spec)
+    const { spec } = input
     if (spec.localOnly && profiles.some((p) => p.enabled && services[p.provider][1] !== 'local'))
       throw Error('仅限本地的任务不能使用外部服务或订阅工具')
     if (spec.folder) checkPath(spec.folder, true)
-    const input = sharedInput(project, spec)
     if (opt.expectedContext !== undefined && input.digest !== opt.expectedContext)
       throw Error('共享内容已变化，尚未发出请求。请重新预览后再确认。')
     this.source = input.source
@@ -167,17 +204,26 @@ export class Engine {
     }
     const signature = scope(this.run, project, input.digest, profiles, opt.credentials)
     if (!opt.saved && opt.additional != null) throw Error('新任务不允许追加续跑授权')
-    if (!opt.saved) this.run.journal = { scope: signature, steps: [] }
+    const checks = {
+      项目路径: fingerprint(project.root),
+      共享文件: fingerprint([...input.source]),
+      共享记忆: fingerprint(input.memory),
+      角色分工: fingerprint(this.roles),
+      模型配置: fingerprint(profiles),
+      密钥授权: fingerprint(profiles.map((p) => opt.credentials?.[p.id] ?? '')),
+    }
+    if (!opt.saved) this.run.journal = { scope: signature, steps: [], checks }
     else {
       if (opt.saved.projectId !== project.id || fingerprint(opt.saved.spec) !== fingerprint(spec))
         throw Error('原任务与当前授权不匹配')
-      this.run = restart(opt.saved, signature, opt.additional)
+      this.run = restart(opt.saved, signature, opt.additional, checks)
       // Validate every proposed path, including new files not in the input digest,
       // before opening a fresh workspace or sending any new requests.
       for (const file of savedFiles(this.run)) this.edits([file], 'system')
       for (const j of this.run.jobs.filter((j) => j.state === 'done')) {
         const step = this.run.journal!.steps.findLast(
-          (s) => s.job === j.id && (s.action === 'work' || s.action === 'clarify'),
+          (s) =>
+            s.job === j.id && (s.action === 'work' || s.action === 'clarify' || s.action === 'reassess'),
         )
         if (!step) throw Error('已完成的子任务缺少记录')
         const d = draft.parse(step.data)
@@ -192,6 +238,7 @@ export class Engine {
     return r
   }
   private save() {
+    trackTime(this.run)
     this.options.save(this.run)
   }
   private event(
@@ -209,7 +256,14 @@ export class Engine {
   }
   // The sender and job identify the originating request even with simultaneous
   // calls by the same role. Planning assignments all share the plan receipt.
-  private send(exchange: Exchange, from: string, to: string, text: string, job?: string) {
+  private send(
+    exchange: Exchange,
+    from: string,
+    to: string,
+    text: string,
+    job?: string,
+    link?: Pick<Message, 'round' | 'replyTo' | 'blocker'>,
+  ) {
     const originJob = exchange === 'assignment' ? undefined : job
     const sourceCall = this.origins.get(from + '/' + (originJob ?? ''))
     if (
@@ -218,7 +272,18 @@ export class Engine {
       )
     )
       return
-    this.run.events.push({ at: Date.now(), kind: 'message', exchange, from, to, text, job, sourceCall })
+    this.run.events.push({
+      at: Date.now(),
+      kind: 'message',
+      exchange,
+      from,
+      to,
+      text,
+      job,
+      sourceCall,
+      revision: this.run.stage === 'revising' ? this.run.revision : undefined,
+      ...link,
+    })
     this.save()
   }
   private stage(stage: Stage) {
@@ -226,7 +291,7 @@ export class Engine {
     this.save()
   }
   pause() {
-    if (!live(this.run.stage) || this.run.paused) return
+    if (!live(this.run.stage) || this.run.paused || this.run.shelving) return
     this.run.paused = true
     this.event('status', 'system', 'user', '已暂停调度，等待在途调用结束')
   }
@@ -236,6 +301,17 @@ export class Engine {
     for (const wake of this.waiting) wake()
     this.waiting.clear()
     this.event('status', 'system', 'user', '已恢复调度')
+  }
+  // Stop dispatching immediately, but keep the transport alive so that
+  // in-flight replies and charges are validated and committed before parking.
+  shelve() {
+    if (!live(this.run.stage) || this.run.shelving || this.ctrl.signal.aborted) return
+    this.run.shelving = true
+    this.run.paused = false
+    this.defer.abort()
+    for (const wake of this.waiting) wake()
+    this.waiting.clear()
+    this.event('status', 'system', 'user', '已停止派发，正在收齐在途回复并暂存')
   }
   stop() {
     if (!live(this.run.stage) || this.ctrl.signal.aborted) return
@@ -253,6 +329,7 @@ export class Engine {
     while (this.run.paused && !this.ctrl.signal.aborted)
       await new Promise<void>((r) => this.waiting.add(r))
     this.ctrl.signal.throwIfAborted()
+    this.defer.signal.throwIfAborted()
   }
   private async ask<T>(
     role: Role,
@@ -263,6 +340,8 @@ export class Engine {
     shape: Record<string, unknown>,
     job?: Job,
     activity?: Activity,
+    peers?: string[],
+    pending = 0,
   ) {
     const { run } = this,
       { stats, invoke } = this.options
@@ -286,15 +365,27 @@ export class Engine {
       this.origins.set(origin, prior.sequence)
       return parse(prior.data)
     }
+    // Only optional consultation can be handed back to the asker. Planning,
+    // assigned work, fixed consultations and independent review must succeed.
+    const adaptiveAnswer = action === 'answer' && peers != null
+    const unavailable = (err: Error) => (adaptiveAnswer ? new NoPeerReply(err.message) : err)
     const excluded = new Set<string>()
     let last = ''
     for (let n = 0; n < 3; n++) {
       await this.gate()
+      this.defer.signal.throwIfAborted()
+      this.ctrl.signal.throwIfAborted()
       if (run.calls >= callLimit(run)) throw Error('已达到调用次数上限。' + last)
+      if (adaptiveAnswer && !canDiscuss(run, pending, 0))
+        throw new NoPeerReply('保留交付与审核所需的调用')
+      const mayAsk = !!peers?.length && canDiscuss(run, pending)
+      const guidance = peers ? (mayAsk ? openAdvice : closeAdvice) : ''
       const text = prompt(
         role,
         this.ctx,
-        instruction + (last ? '\nPrevious attempt failed. Correct this problem: ' + last : ''),
+        instruction +
+          guidance +
+          (last ? '\nPrevious attempt failed. Correct this problem: ' + last : ''),
         extra,
       )
       if (text.length > 95000) throw Error('共享上下文过大，请缩小任务或文件范围')
@@ -314,7 +405,7 @@ export class Engine {
             ? [until]
             : []
         })
-        if (!soon.length) throw Error('无可用模型，请检查预算、冷却状态或能力配置。' + last)
+        if (!soon.length) throw unavailable(Error('无可用模型，请检查预算、冷却状态或能力配置。' + last))
         const until = Math.min(...soon)
         this.event(
           'status',
@@ -326,7 +417,9 @@ export class Engine {
           undefined,
           until,
         )
-        await delay(Math.max(1, until - Date.now()), undefined, { signal: this.ctrl.signal })
+        await delay(Math.max(1, until - Date.now()), undefined, {
+          signal: AbortSignal.any([this.ctrl.signal, this.defer.signal]),
+        })
         n--
         continue
       }
@@ -350,6 +443,7 @@ export class Engine {
           tier: p.tier,
           retry: n,
           activity: action,
+          mayAsk: mayAsk || undefined,
           family: family(p.provider),
         },
       )
@@ -359,9 +453,46 @@ export class Engine {
         ok = false
       try {
         this.ctrl.signal.throwIfAborted()
-        received = await invoke(p, text, this.ctrl.signal, shape, run.spec.timeoutMinutes)
+        const writes = action !== 'answer' && run.spec.allowFiles && job?.writesFiles !== false
+        const namedAuthor =
+          action === 'revise' ||
+          (job &&
+            (job.writesFiles || run.jobs.length === 1) &&
+            (action === 'work' || action === 'clarify' || action === 'reassess'))
+        const target =
+          p.provider === 'ollama' && writes && namedAuthor && !run.spec.consultation
+            ? textRule(run.spec)?.path
+            : undefined
+        const format = mayAsk || target ? draftShape(writes, mayAsk ? peers : undefined, target) : shape
+        const brief =
+          action === 'answer' ||
+          action === 'consult' ||
+          action === 'discuss' ||
+          (!!peers && job?.writesFiles === false && run.spec.allowFiles)
+        let lastUpdate = 0
+        const report = (bytes: number) => {
+          if (this.ctrl.signal.aborted || !Number.isSafeInteger(bytes) || bytes <= 0) return
+          this.transfers.set(sequence, bytes)
+          const now = Date.now()
+          if (now - lastUpdate < 2000) return
+          lastUpdate = now
+          this.options.refresh?.()
+        }
+        received = await invoke(
+          p,
+          text,
+          this.ctrl.signal,
+          format,
+          run.spec.timeoutMinutes,
+          brief,
+          p.provider === 'ollama' ? report : undefined,
+        )
         this.ctrl.signal.throwIfAborted()
-        const result = decode(received.text, parse)
+        const result = decode(received.text, (data) => {
+          if (peers && !mayAsk && (data as { ask?: unknown } | null)?.ask)
+            throw Error('已到讨论或调用上限，请直接总结并说明限制，不再提问。')
+          return parse(data)
+        })
         this.origins.set(origin, sequence)
         run.journal!.steps.push({
           key,
@@ -387,9 +518,10 @@ export class Engine {
         }
         if (e instanceof ConnectionBlocked) {
           this.blocked.add(p.id)
-          if (!choose(profiles, stats, role, target, text, free, this.blocked)) throw e
+          if (!choose(profiles, stats, role, target, text, free, this.blocked)) throw unavailable(e)
         }
       } finally {
+        this.transfers.delete(sequence)
         const ms = Date.now() - start
         if (!this.ctrl.signal.aborted) {
           const updated = record(stats[p.id], ok, ms)
@@ -418,7 +550,7 @@ export class Engine {
         this.event('usage', role.id, 'system', received?.model || modelName(p), job?.id, charge)
       }
     }
-    throw Error(role.name + ' 未能完成：' + last)
+    throw unavailable(Error(role.name + ' 未能完成：' + last))
   }
   private edits(files: FileEdit[], author: string) {
     const { spec } = this.run
@@ -437,6 +569,94 @@ export class Engine {
         files: this.drafts.get(j.id)?.map(({ path, content }) => ({ path, content })),
       })),
     }
+    const draftResult =
+      this.run.spec.dialogueRounds != null && !this.run.spec.consultation
+        ? await this.collaborate(job, { job: data.job, upstream: data.upstream })
+        : await this.legacyDraft(job, role, data)
+    await this.gate()
+    this.drafts.set(job.id, draftResult.changes)
+    if (draftResult.changes.length) await this.ws.draft(draftResult.changes)
+    await this.gate()
+    job.summary = draftResult.message
+    job.ended = Date.now()
+    job.state = 'done'
+    const recipients = this.run.jobs.filter((j) => j.deps.includes(job.id)).map((j) => j.role)
+    const lastReply = this.run.events.findLast((e) => e.job === job.id && e.exchange === 'answer')
+    this.send(
+      'handoff',
+      role.id,
+      [...new Set(recipients)].join(',') || 'reviewer',
+      draftResult.message,
+      job.id,
+      lastReply ? { replyTo: lastReply.sourceCall } : undefined,
+    )
+  }
+  private async collaborate(
+    job: Job | undefined,
+    data: object,
+    repair?: { instruction: string; mustChange: string[] },
+  ) {
+    const thread = new Dialogue(this.run, job, this.roles, repair?.instruction)
+    for (;;) {
+      const turn = thread.turn()
+      if (
+        turn.questionCall &&
+        this.run.events.some((e) => e.unavailable === turn.actor && e.replyTo === turn.questionCall)
+      ) {
+        thread.noReply()
+        continue
+      }
+      const result = await this.ask(
+        this.role(turn.actor),
+        job?.level ?? 3,
+        turn.instruction,
+        { ...data, ...turn.data },
+        (value) => {
+          const d = turn.parse(value)
+          const changes = this.edits(d.files, turn.actor)
+          if (repair && !d.ask && turn.action === 'revise') this.checkRepair(changes, repair.mustChange)
+          return { ...d, changes }
+        },
+        draftShape(turn.action !== 'answer' && this.run.spec.allowFiles && job?.writesFiles !== false),
+        job,
+        turn.action,
+        turn.peers,
+        turn.pending,
+      ).catch((err: unknown) => {
+        if (
+          !(err instanceof NoPeerReply) ||
+          this.ctrl.signal.aborted ||
+          this.defer.signal.aborted ||
+          this.run.events.some(
+            (e) =>
+              e.charge?.billing === 'api' && e.charge.actualUsd == null && e.charge.estimate == null,
+          )
+        )
+          throw err
+        return undefined
+      })
+      if (!result) {
+        this.run.events.push({
+          ...thread.noReply(),
+          kind: 'issue',
+          at: Date.now(),
+          job: job?.id,
+          revision: job ? undefined : this.run.revision,
+        })
+        this.save()
+        continue
+      }
+      const call = this.origins.get(turn.actor + '/' + (job?.id ?? ''))!
+      const next = thread.advance(result, call)
+      if (!next) return result
+      const { exchange, from, to, text, ...link } = next
+      this.send(exchange, from, to, text, job?.id, link)
+    }
+  }
+
+  // Keep the 0.4 request shape and checkpoint keys for outstanding tasks and
+  // for users who explicitly request a single cross-check from a fixed pair.
+  private async legacyDraft(job: Job, role: Role, data: { team: string[] }) {
     const parse = (v: unknown, final = false) => {
       const d = draft.parse(v)
       if (d.ask) {
@@ -512,15 +732,7 @@ export class Engine {
       )
     }
     if (!d) throw Error('成员未提交完整交付')
-    await this.gate()
-    this.drafts.set(job.id, d.changes)
-    if (d.changes.length) await this.ws.draft(d.changes)
-    await this.gate()
-    job.summary = d.message
-    job.ended = Date.now()
-    job.state = 'done'
-    const recipients = this.run.jobs.filter((j) => j.deps.includes(job.id)).map((j) => j.role)
-    this.send('handoff', role.id, [...new Set(recipients)].join(',') || 'reviewer', d.message, job.id)
+    return d
   }
   private async schedule() {
     const { jobs, spec } = this.run
@@ -541,7 +753,7 @@ export class Engine {
           const task = this.work(j)
             .catch((e) => {
               j.ended = Date.now()
-              if (this.ctrl.signal.aborted) {
+              if (this.ctrl.signal.aborted || this.run.shelving) {
                 j.state = 'stopped'
                 return
               }
@@ -556,7 +768,7 @@ export class Engine {
         await Promise.race(running)
       }
     } catch (e) {
-      this.halt()
+      if (!this.run.shelving) this.halt()
       throw failure ?? e
     } finally {
       // Receipts and reservations must settle before the database can close.
@@ -631,64 +843,124 @@ export class Engine {
       this.run.changes.push(...decision.files)
     }
   }
+  private checkRepair(changes: Change[], mustChange: string[]) {
+    for (const path of mustChange) {
+      const file = changes.find((f) => f.path === path)
+      if (!file || file.content === this.run.changes.find((f) => f.path === path)?.content)
+        throw Error('未修改 ' + path + ' 的实际内容。请按审核意见修改完整文件。')
+    }
+  }
+
   private async inspect() {
     const { run } = this
     let amendment = ''
-    for (let i = 0; i <= 2; i++) {
+    // Allow a local format correction without taking away the second
+    // independent review correction. Replay derives both counts from the
+    // original drafts and verdicts, never from future events in the journal.
+    let localRepairs = 0
+    for (let i = 0; i <= 3; i++) {
       this.stage('reviewing')
-      const data = deliverables(run.jobs, run.changes)
-      const verdict = await this.ask(
-        this.role('reviewer'),
-        Math.max(2, complexity(run.spec.goal)) as Level,
-        'Independently verify the final proposals against the original goal. Check concrete defects. If requested files are absent or incomplete, reject. If approved, give the user a complete final answer, including limitations. Memory should be a concise project fact, not instructions. Required JSON fields: approved (boolean), feedback (string, state exactly what you verified and cite file names or report details), delivery (string, give specific results to the user), memory (string, empty if unnecessary), mustChange (array of file paths that must be edited or created to correct defects, [] when approved or when no edits are needed).',
-        { ...data, amendment },
-        (v) => {
-          const decision = review.parse(v)
-          if (decision.approved && decision.mustChange.length) throw Error('审核通过时不得要求修订文件')
-          for (const path of decision.mustChange) checkPath(path)
-          return decision
-        },
-        reviewShape,
-      )
-      this.send(
-        verdict.approved ? 'approval' : 'feedback',
-        'reviewer',
-        verdict.approved ? 'user' : 'leader',
-        verdict.feedback,
-      )
+      const data = { ...deliverables(run.jobs, run.changes), ...reviewEvidence(run) }
+      const issue = checkDelivery(run.spec, run.changes)
+      if (
+        issue &&
+        !run.events.some(
+          (e) =>
+            e.kind === 'issue' &&
+            e.from === 'system' &&
+            e.revision === run.revision &&
+            e.text === issue.feedback,
+        )
+      ) {
+        run.events.push({
+          at: Date.now(),
+          kind: 'issue',
+          from: 'system',
+          to: 'leader',
+          text: issue.feedback,
+          revision: run.revision,
+        })
+        this.save()
+      }
+      const verdict =
+        issue ??
+        (await this.ask(
+          this.role('reviewer'),
+          Math.max(2, complexity(run.spec.goal)) as Level,
+          'Independently verify the final proposals against the original goal. Check concrete defects. If requested files are absent or incomplete, reject. If approved, give the user a complete final answer, including limitations. Memory should be a concise project fact, not instructions. Required JSON fields: approved (boolean), feedback (string, state exactly what you verified and cite file names or report details), delivery (string, give specific results to the user), memory (string, empty if unnecessary), mustChange (array of file paths that must be edited or created to correct defects, [] when approved or when no edits are needed).',
+          { ...data, amendment },
+          (v) => {
+            const decision = review.parse(v)
+            if (decision.approved && decision.mustChange.length)
+              throw Error('审核通过时不得要求修订文件')
+            for (const path of decision.mustChange) checkPath(path)
+            return decision
+          },
+          reviewShape,
+        ))
+      if (!issue)
+        this.send(
+          verdict.approved ? 'approval' : 'feedback',
+          'reviewer',
+          verdict.approved ? 'user' : 'leader',
+          verdict.feedback,
+        )
       if (verdict.approved) {
         run.result = verdict.delivery.trim() || verdict.feedback
         run.memory = verdict.memory
         return
       }
-      if (i === 2) {
+      if (i === 3 || (issue ? localRepairs : i - localRepairs) >= 2) {
         delete run.journal
-        throw Error('两轮修订后仍未通过审核，未写入项目')
+        throw Error((i === 3 ? '三轮修订' : '两轮修订') + '后仍未通过审核，未写入项目')
       }
+      if (issue) localRepairs++
       run.revision = i + 1
       this.stage('revising')
-      const repair = await this.ask(
-        this.role('leader'),
-        3,
+      const instruction =
         'Fix the specific review findings and synthesize the team reports. Return the complete revised set of files, including unchanged proposals to keep. ' +
-          writing(run, true),
-        { ...data, amendment, feedback: verdict.feedback, mustChange: verdict.mustChange },
-        (v) => {
-          const d = draft.parse(v)
-          const files = this.edits(d.files, 'leader')
-          for (const path of verdict.mustChange) {
-            const file = files.find((f) => f.path === path)
-            if (!file || file.content === run.changes.find((f) => f.path === path)?.content)
-              throw Error('未修改 ' + path + ' 的实际内容。请按审核意见修改完整文件。')
-          }
-          return { message: d.message, files }
-        },
-        draftShape(run.spec.allowFiles),
-      )
-      run.changes = repair.files
+        (localRepairs
+          ? 'Recheck the entire file against every project rule, including the explanation. Address any unresolved evidence required by the original goal. '
+          : '') +
+        writing(run, true)
+      const { feedback, mustChange } = verdict
+      const repair =
+        run.spec.dialogueRounds && !run.spec.consultation
+          ? await this.collaborate(
+              undefined,
+              { ...data, pastDiscussion: data.discussion, amendment, feedback, mustChange },
+              {
+                instruction:
+                  instruction +
+                  ' If the review identifies an unresolved disagreement, missing independent check or unanswered question, consult an appropriate specialist for the missing evidence when allowed. Use a second opinion if the original respondent was unhelpful. Do not claim that a check happened without an actual answer.',
+                mustChange,
+              },
+            )
+          : await this.ask(
+              this.role('leader'),
+              3,
+              instruction,
+              { ...data, amendment, feedback, mustChange },
+              (v) => {
+                const d = draft.parse(v)
+                const changes = this.edits(d.files, 'leader')
+                this.checkRepair(changes, mustChange)
+                return { message: d.message, changes, files: changes }
+              },
+              draftShape(run.spec.allowFiles),
+            )
+      run.changes = repair.changes
       amendment = repair.message
-      if (repair.files.length) await this.ws.draft(repair.files)
-      this.send('revision', 'leader', 'reviewer', amendment)
+      if (repair.changes.length) await this.ws.draft(repair.changes)
+      const last = run.events.findLast((e) => e.revision === run.revision && e.exchange === 'answer')
+      this.send(
+        'revision',
+        'leader',
+        'reviewer',
+        amendment,
+        undefined,
+        last ? { replyTo: last.sourceCall } : undefined,
+      )
     }
   }
   async start() {
@@ -726,14 +998,21 @@ export class Engine {
       const plan = await this.ask(
         this.role('leader'),
         complexity(run.spec.goal),
-        planner(this.team, this.maxJobs, run.spec.includeAll),
+        planner(this.team, this.maxJobs, run.spec.includeAll) + planningAdvice(run),
         {
           team: this.team.map(({ id, duty }) => ({ id, duty })),
           allowFiles: run.spec.allowFiles,
           folder: run.spec.folder,
         },
-        (v) => validatePlan(v, this.team, this.maxJobs, run.spec.includeAll),
-        planShape(this.team, this.maxJobs),
+        (v) =>
+          validatePlan(
+            v,
+            this.team,
+            this.maxJobs,
+            run.spec.includeAll,
+            run.spec.dialogueRounds != null && !run.journal?.steps.some((s) => s.action === 'plan'),
+          ),
+        planShape(this.team, this.maxJobs, run.spec.dialogueRounds != null && !run.spec.consultation),
       )
       if (!run.jobs.length) run.jobs = plan.jobs.map((j) => ({ ...j, state: 'queued' }))
       this.send('strategy', 'leader', 'team', plan.strategy)
@@ -760,11 +1039,14 @@ export class Engine {
       this.stage('done')
     } catch (e) {
       const stopped = this.cancelled
+      const shelved = !stopped && !!run.shelving && !!run.journal
       this.halt()
-      run.stage = stopped ? 'stopped' : 'failed'
-      if (!stopped) run.error = describe(e)
+      delete run.shelving
+      run.stage = stopped ? 'stopped' : shelved ? 'shelved' : 'failed'
+      if (!stopped && !shelved) run.error = describe(e)
       for (const j of run.jobs) if (j.state === 'running' || j.state === 'queued') j.state = 'stopped'
-      this.event('issue', 'system', 'user', run.error || '已停止，未投递文件')
+      if (shelved) this.event('status', 'system', 'user', '进度已暂存。可关闭应用，稍后核对并继续。')
+      else this.event('issue', 'system', 'user', run.error || '已停止，未投递文件')
     } finally {
       run.paused = false
       if (run.stage !== 'approval') run.ended = Date.now()

@@ -46,6 +46,7 @@ export function Roster({
   const { roles, pool, assigned, reviewer } = roster(s, models, spec)
   const [all, requireAll] = useState(false)
   const [independent, reserve] = useState(false)
+  const [rounds, setRounds] = useState(spec.dialogueRounds ?? 3)
   const [pair, ask] = useState<RequestSpec['consultation']>()
   const [open, setOpen] = useState(false)
   const [choice, change] = useState<string[]>()
@@ -105,6 +106,7 @@ export function Roster({
           setPins(spec.assignments || [])
           requireAll(!!spec.includeAll)
           ask(spec.consultation)
+          setRounds(spec.dialogueRounds ?? 3)
           reserve(!!spec.independentReview)
           setOpen(true)
         }}
@@ -126,7 +128,11 @@ export function Roster({
             {spec.includeAll ? '全员参与' : assigned ? '指定范围' : '自动组队'} <ChevronDown size={13} />
             <small>
               {pool.length} 个{spec.includeAll ? '工作' : '候选'}角色
-              {spec.consultation && ' · 指定问答'}
+              {spec.consultation
+                ? ' · 指定问答'
+                : spec.dialogueRounds === 0
+                  ? ' · 独立处理'
+                  : ' · 自主协商'}
               {spec.assignments?.length ? ' · ' + spec.assignments.length + ' 项指定' : ''}
             </small>
           </span>
@@ -183,6 +189,32 @@ export function Roster({
             })}
           </div>
           <div className="team-config">
+            {!consultation && (
+              <div className="dialogue-option">
+                <label className="row">
+                  <span className="fill">自主协商</span>
+                  <select
+                    aria-label="自主协商轮数"
+                    value={rounds}
+                    onChange={(e) => setRounds(Number(e.target.value))}
+                  >
+                    <option value={0}>关闭</option>
+                    {[1, 2, 3, 4].map((v) => (
+                      <option key={v} value={v}>
+                        每项最多 {v} 轮
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <small>
+                  {!rounds
+                    ? '各自完成分工，保留任务交接和审核。'
+                    : spec.calls < 5
+                      ? '调用上限不足 5 次，无法安排额外问答。'
+                      : '每个子任务和每次修订都可按需提问、追问或转询。每轮多用 2 次调用，优先保留交付和审核。'}
+                </small>
+              </div>
+            )}
             {choice && (
               <div className="team-policy">
                 <label className="row">
@@ -334,6 +366,7 @@ export function Roster({
                   assignments: bindings.length ? bindings : undefined,
                   includeAll: !!choice && all,
                   consultation,
+                  dialogueRounds: consultation ? undefined : rounds,
                   independentReview: independent,
                 })
                 setOpen(false)

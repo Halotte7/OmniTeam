@@ -95,7 +95,12 @@ export async function seedUpgrade(dir, home, from) {
       assert.deepEqual([s.projects.length, s.history.length, s.keys.length], [1, 0, 0])
       assert.equal(s.projects[0].root, join(home, 'projects', '我的工作区'))
       await api('appearance', 'dark')
-      await api('memory', 'Upgrade fixture')
+      await api(
+        'memory',
+        from === '0.4.0'
+          ? { project: s.projectId, version: 0, edit: { action: 'brief', text: 'Upgrade fixture' } }
+          : 'Upgrade fixture',
+      )
       const id = randomUUID()
       await api('model', {
         profile: {
@@ -172,4 +177,125 @@ export async function inspectUpgrade(dir, home, seed) {
     assert.equal((await api('checkDisk', runId)).files[0].state, 'verified')
     assert.equal(await readFile(join(root, 'upgrade.txt'), 'utf8'), 'Before upgrade')
   })
+}
+
+// Deliberately terminate a 0.4 worker after it receives the peer's reply.
+// Keep the same ephemeral endpoint and project across the in-place upgrade.
+export async function carryDialogue(dir, home, upgradeNow) {
+  const trace = []
+  const endpoint = createServer(async (req, res) => {
+    if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'vanilla' }] }))
+    if (req.url === '/api/show') return res.end(JSON.stringify({ details: { family: 'test' } }))
+    if (req.url !== '/api/chat') return res.writeHead(404).end()
+    let text = ''
+    req.setEncoding('utf8')
+    for await (const part of req) text += part
+    const prompt = JSON.parse(text).messages.at(-1).content
+    const caller = prompt.match(/^You are .+?\((\w+)\)/)[1]
+    trace.push(caller)
+    if (trace.length === 4) return
+    if (trace.length === 5) {
+      assert.match(prompt, /calibrated at noon/)
+      assert.doesNotMatch(prompt, /You may finish directly/)
+    }
+    const rows = [
+      {
+        strategy: 'Inspect units',
+        jobs: [{ id: 'a', role: 'developer', task: 'Read the meter', level: 1 }],
+      },
+      { message: 'Need the time', ask: { to: 'analyst', question: 'When was calibration?' } },
+      { message: 'Meter calibrated at noon' },
+      null,
+      { message: 'Confirmed noon' },
+      { approved: true, feedback: 'Checked the hour', delivery: 'Noon' },
+    ]
+    res.end(
+      JSON.stringify({
+        message: { content: JSON.stringify(rows[trace.length - 1]) },
+        prompt_eval_count: 44,
+        eval_count: 7,
+      }),
+    )
+  })
+  endpoint.listen(0, '127.0.0.1')
+  await once(endpoint, 'listening')
+  const model = randomUUID()
+  const wait = async (api, condition) => {
+    for (let n = 0; n < 340; n++) {
+      const state = await api('state')
+      if (state.run?.stage === 'failed') throw Error(state.run.error)
+      if (condition(state)) return state
+      await delay(40)
+    }
+    throw Error('Legacy migration timed out after ' + trace)
+  }
+  const loaded = (s) => s.status[model] === '本地模型可用'
+  try {
+    let runId
+    await withWorker(
+      dir,
+      home,
+      async (api) => {
+        const s = await api('state')
+        assert.equal(s.history.length, 0)
+        await api('model', {
+          profile: {
+            ...s.profiles[0],
+            provider: 'ollama',
+            model: 'vanilla',
+            id: model,
+            localPort: endpoint.address().port,
+          },
+        })
+        await wait(api, loaded)
+        const request = {
+          project: s.projectId,
+          models: [model],
+          consent: false,
+          spec: {
+            goal: 'Verify calibration time',
+            mode: 'guided',
+            workers: ['developer', 'analyst'],
+            calls: 7,
+            parallel: 1,
+            selected: [],
+            useMemory: false,
+            allowFiles: false,
+            localOnly: true,
+            budget: 0,
+            folder: '',
+          },
+        }
+        const { digest } = await api('previewShared', { project: s.projectId, spec: request.spec })
+        runId = await api('start', { ...request, sharedDigest: digest })
+        const { run } = await wait(api, (s) => trace.length === 4 && s.run.calls === 4)
+        assert.equal(run.events.filter((e) => e.exchange === 'answer').length, 1)
+        assert.equal(run.spec.dialogueRounds, undefined)
+      },
+      { crash: true },
+    )
+    await upgradeNow()
+    await withWorker(dir, home, async (api) => {
+      const state = await wait(api, loaded)
+      assert.equal(state.run.stage, 'interrupted')
+      assert.equal(state.run.recovery.saved, 3)
+      assert.equal(state.backlog, 1)
+      const preview = await api('previewRecovery', { runId })
+      assert.equal(trace.length, 4)
+      await api('recover', { runId, consent: true, digest: preview.digest })
+      const { run } = await wait(api, (s) => s.run.stage === 'done' && !s.busy)
+      assert.equal(run.calls, 6)
+      assert.equal(run.events.filter((e) => e.route?.lost).length, 1)
+      assert.equal(run.events.filter((e) => e.exchange === 'question').length, 1)
+      assert.equal(run.events.filter((e) => e.exchange === 'answer').length, 1)
+      assert.equal(run.result, 'Noon')
+      assert.deepEqual(trace, ['leader', 'developer', 'analyst', 'developer', 'developer', 'reviewer'])
+    })
+    console.log(
+      'OK 0.4.0 interrupted peer consultation migrated with three prior replies, one lost dispatch and two new calls',
+    )
+  } finally {
+    endpoint.closeAllConnections()
+    endpoint.close()
+  }
 }

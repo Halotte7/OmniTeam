@@ -1,9 +1,131 @@
 import { useEffect, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
-import { services, type RecoveryPreview, type Run, type Snapshot } from '../shared'
+import { ChevronRight, RotateCcw } from 'lucide-react'
+import {
+  services,
+  stageNames,
+  type BacklogItem,
+  type RecoveryPreview,
+  type Run,
+  type Snapshot,
+} from '../shared'
 import { totals } from '../core/router'
 import { act, Modal, usd } from './common'
 import { SharedContent } from './compose'
+
+function SavedAt({ at }: { at: number }) {
+  const [now, refresh] = useState(Date.now)
+  useEffect(() => {
+    const midnight = new Date(now)
+    midnight.setHours(24, 0, 0, 50)
+    const timer = setTimeout(() => refresh(Date.now()), Math.max(1, midnight.getTime() - Date.now()))
+    return () => clearTimeout(timer)
+  }, [now])
+  const stamp = new Date(at)
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  const days = (day(new Date(now)) - day(stamp)) / 86400000
+  const label = days === 0 ? '今天' : days === 1 ? '昨天' : stamp.toLocaleDateString('zh-CN')
+  return (
+    <time dateTime={stamp.toISOString()} title={stamp.toLocaleString('zh-CN')}>
+      {label} {stamp.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })}
+    </time>
+  )
+}
+
+export function Backlog({
+  s,
+  close,
+  open,
+}: {
+  s: Snapshot
+  close: () => void
+  open: (id: string) => void
+}) {
+  const [offset, select] = useState(0)
+  const [rows, setRows] = useState<BacklogItem[]>()
+  const [error, warn] = useState('')
+  const [prev, back] = useState<number[]>([])
+  useEffect(() => {
+    let cancelled = false
+    setRows(undefined)
+    warn('')
+    act('backlog', offset).then(
+      (list) => {
+        if (!cancelled) setRows(list)
+      },
+      (e) => {
+        if (!cancelled) warn(e.message)
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [offset, s.backlog])
+  return (
+    <Modal name="待办任务" close={close}>
+      <p>全部项目 · 打开记录后核对并继续，查看不会发出模型请求。</p>
+      <div className="taskresults backlog">
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : !rows ? (
+          <small>正在打开…</small>
+        ) : !rows.length ? (
+          <p>当前没有待办任务。</p>
+        ) : (
+          rows.map((item) => {
+            const name = s.projects.find((p) => p.id === item.projectId)?.name
+            return (
+              <button
+                key={item.id}
+                className="taskresult"
+                onClick={() => open(item.id)}
+                disabled={s.busy || !!s.connecting || !name}
+              >
+                <small>
+                  <b>{name || '项目已移除'}</b>
+                  <SavedAt at={item.at} />
+                </small>
+                <span>{item.goal}</span>
+                <small>
+                  <strong>{stageNames[item.stage]}</strong>
+                  {item.stage === 'approval'
+                    ? '尚未写入项目'
+                    : item.saved + ' 份回复 · ' + item.finished + '/' + item.total + ' 子任务'}
+                  <ChevronRight size={15} />
+                </small>
+              </button>
+            )
+          })
+        )}
+      </div>
+      <div className="row end">
+        <small className="fill">
+          {s.busy || s.connecting ? '当前操作结束后可切换任务。' : '共 ' + (s.backlog ?? 0) + ' 项'}
+        </small>
+        {prev.length > 0 && (
+          <button
+            onClick={() => {
+              select(prev.at(-1)!)
+              back(prev.slice(0, -1))
+            }}
+          >
+            上一页
+          </button>
+        )}
+        {!!rows?.length && offset + rows.length < (s.backlog ?? 0) && (
+          <button
+            onClick={() => {
+              back([...prev, offset])
+              select(offset + rows.length)
+            }}
+          >
+            下一页
+          </button>
+        )}
+        <button onClick={close}>关闭</button>
+      </div>
+    </Modal>
+  )
+}
 
 export function ContinueRun({ s, r }: { s: Snapshot; r: Run }) {
   const [open, show] = useState(false)
@@ -61,17 +183,14 @@ export function ContinueRun({ s, r }: { s: Snapshot; r: Run }) {
     <div className="recovery row">
       <div className="fill">
         <strong>已保存 {info.saved} 份回复</strong>
+        <span className="saved-at">
+          <SavedAt at={info.at} />
+        </span>
         <small>
           {info.reason ||
             (extendBy
               ? '已用完 ' + r.calls + ' 次授权。可手动追加，API 预算不变。'
-              : '完成 ' +
-                info.finishedJobs +
-                ' / ' +
-                r.jobs.length +
-                ' 个子任务，剩余 ' +
-                info.remaining +
-                ' 次调用')}
+              : info.next + ' · 剩余 ' + info.remaining + ' 次调用')}
         </small>
       </div>
       {!info.reason && (
@@ -82,6 +201,9 @@ export function ContinueRun({ s, r }: { s: Snapshot; r: Run }) {
       )}
       {open && (
         <Modal name="确认续跑" close={close}>
+          <div className="resume-location">
+            <SavedAt at={info.at} /> · {info.next}
+          </div>
           <div className="recovery-summary">
             <div>
               <small>已完成任务</small>

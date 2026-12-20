@@ -30,14 +30,34 @@ const server = createServer(async (req, res) => {
   for await (const chunk of req) text += chunk
   const prompt = JSON.parse(text).messages.at(-1).content
   const who = prompt.match(/^You are .+?\((\w+)\)/)[1]
+  const data = JSON.parse(prompt.split('\nTEAM DATA:\n')[1].split('\n')[0])
+  const integrated = !!data.response || data.discussion?.at(-1)?.exchange === 'answer'
   const answering = prompt.includes('Answer the colleague')
-  if (who === 'analyst' && !answering) await release.promise
-  if (who === 'developer' && prompt.includes('response')) await release.promise
+  if (who === 'analyst' && !answering) {
+    assert.equal(JSON.parse(text).stream, true)
+    res.setHeader('Content-Type', 'application/x-ndjson')
+    res.write(
+      JSON.stringify({
+        done: false,
+        message: { thinking: 'do not surface this', content: '{"message":"读数和精度' },
+      }) + '\n',
+    )
+    await release.promise
+    return res.end(
+      JSON.stringify({
+        done: true,
+        message: { content: '已核对。"}' },
+        prompt_eval_count: 84,
+        eval_count: 26,
+      }) + '\n',
+    )
+  }
+  if (who === 'developer' && integrated) await release.promise
   const payload = {
     leader: { strategy: '先并行核查单位与读数，再交给设计师汇总。', jobs },
     developer: prompt.includes('Ask your colleague')
       ? { message: '需要保留几位小数？' }
-      : prompt.includes('response')
+      : integrated
         ? { message: '精度保留两位。' }
         : { message: '精度待确认', ask: { to: 'analyst', question: '需要保留几位小数？' } },
     analyst: { message: answering ? '请保留两位小数并注明单位。' : '读数和精度已核对。' },
@@ -159,6 +179,19 @@ try {
   })
   await panel.locator('.last').filter({ hasText: '请保留两位小数' }).waitFor()
   await page.locator('.live-lines .row').nth(1).waitFor()
+  await panel
+    .locator('.person.running')
+    .filter({ hasText: /已收 \d+ B/ })
+    .waitFor()
+  await page
+    .locator('.live-lines')
+    .filter({ hasText: /已收 \d+ B/ })
+    .waitFor()
+  for (const surface of [page, panel]) {
+    const { run } = await state(surface)
+    assert.equal(run.events.filter((e) => e.route?.receivedBytes).length, 1)
+    assert.doesNotMatch(JSON.stringify(run), /do not surface this|读数和精度/)
+  }
   await shot(page, 'team')
   await shot(panel, 'people')
   assert.equal(await panel.locator('.monitor-people .person').count(), 5)
@@ -193,6 +226,16 @@ try {
   await page.locator('.event.focused').waitFor()
   assert.match(await page.locator('.event.focused').innerText(), /请保留两位小数/)
   assert.equal(await page.getByLabel('按子任务筛选').inputValue(), '@developer')
+  await panel.getByTitle('折叠').click()
+  await panel.locator('.mini-relay').waitFor()
+  assert.match(
+    await panel.locator('.mini-relay').getAttribute('aria-label'),
+    /Analyst → Developer · 答复/,
+  )
+  assert.doesNotMatch(JSON.stringify(await state(panel)), /车间|请保留|读数|小数|整理计量/)
+  await fits(panel)
+  await shot(panel, 'relay-mini')
+  await panel.getByTitle('展开').click()
   await panel.getByTitle('隐藏正文').click()
   await panel.getByTitle('显示正文').waitFor()
   assert.doesNotMatch(JSON.stringify(await state(panel)), /车间|请保留|读数|小数|整理计量/)
@@ -203,6 +246,7 @@ try {
   await panel.getByTitle('暂停派发').click()
   await panel.getByTitle('恢复', { exact: true }).waitFor()
   await fits(panel)
+  assert.equal(await panel.locator('.mini-relay').count(), 0)
   await shot(panel, 'mini')
   assert.equal(await panel.getByTitle('紧急停止').isVisible(), true)
   await panel.getByTitle('恢复', { exact: true }).click()
@@ -215,6 +259,9 @@ try {
   await page.locator('.pill.done').waitFor({ timeout: 25000 })
   const end = await state(page)
   assert.equal(end.run.calls, 7)
+  assert.ok(!end.run.events.some((e) => e.route?.receivedBytes))
+  assert.match(JSON.stringify(end.run), /读数和精度已核对/)
+  assert.doesNotMatch(JSON.stringify(end.run), /do not surface this/)
   assert.equal(end.run.events.filter((e) => e.route?.activity === 'consult').length, 1)
   assert.equal(end.run.events.filter((e) => e.exchange === 'question').length, 1)
   const messages = end.run.events.filter((e) => e.kind === 'message')
