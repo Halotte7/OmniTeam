@@ -3,7 +3,7 @@ import { readFile, writeFile, unlink } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { launch, snap, button } from './window.mjs'
+import { launch, snap, button, waitState } from './window.mjs'
 
 // Disposable contract fixture for the external Ollama service. Never bundled.
 let sent = 0
@@ -108,10 +108,7 @@ try {
     await window.omni.act('model', { profile: { ...s.profiles[0], id, model: 'fixture-review' } })
     return id
   })
-  await page.waitForFunction(
-    async (id) => (await window.omni.state()).status[id] === '本地模型可用',
-    reviewerId,
-  )
+  await waitState(page, (s) => s.status[reviewerId] === '本地模型可用')
   assert.equal((await state()).status[reviewerId], '本地模型可用')
   await button(page, '工作台').click()
   await page.getByText('2 个候选模型', { exact: true }).waitFor()
@@ -140,7 +137,7 @@ try {
     )
   const width = await page.evaluate(() => innerWidth)
   await panel.getByTitle('放大').click()
-  await page.waitForFunction(async () => (await window.omni.state()).scale > 1)
+  await waitState(page, (s) => s.scale > 1)
   assert.equal(await page.evaluate(() => innerWidth), width)
   const testGoal = '文件测试 ' + '在受控目录完成示例。'.repeat(34) + '\n结束'
   const run = async (checkSharing = false) => {
@@ -187,7 +184,7 @@ try {
   }
   await run(true)
   await panel.getByTitle('暂停派发').click()
-  await panel.getByText('已暂停').waitFor()
+  await panel.locator('.pill.paused').filter({ hasText: '已暂停' }).waitFor()
   await panel.getByTitle('折叠').click()
   await panel.waitForSelector('.mini')
   await panel.getByTitle('紧急停止').click()
@@ -400,7 +397,7 @@ try {
     await window.omni.act('model', { profile: { ...s.profiles[0], id, model: 'new-after-task' } })
     return id
   })
-  await p.waitForFunction(async (id) => (await window.omni.state()).status[id] === '本地模型可用', added)
+  await waitState(p, (s) => s.status[added] === '本地模型可用')
   await button(p, '继续协作').click()
   await p.locator('.reference button').first().click()
   assert.equal(await p.locator('.excerpt').innerText(), 'check')

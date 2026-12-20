@@ -81,6 +81,7 @@ const notices = [
   'scheduler',
   'diff',
   'lucide-react',
+  'undici',
   'zod',
   '@fontsource-variable/manrope',
   '@fontsource/ibm-plex-mono',

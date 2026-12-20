@@ -10,13 +10,13 @@ import assert from 'node:assert/strict'
 
 // Exercise the actual bundled workers on each side of an in-place upgrade.
 // Only the disposable Ollama endpoint is a fixture. No user profile is opened.
-async function withWorker(dir, home, fn) {
+export async function withWorker(dir, home, fn, { crash = false, timeout = 40000 } = {}) {
   const proc = spawn(
     join(dir, 'runtime', 'node.exe'),
     ['--no-warnings', join(dir, 'worker.cjs'), home, ''],
     {
       windowsHide: true,
-      timeout: 40000,
+      timeout,
       cwd: dir,
       stdio: ['pipe', 'pipe', 'ignore'],
       env: {
@@ -45,10 +45,8 @@ async function withWorker(dir, home, fn) {
       if (msg.cmd !== 'refresh') throw Error('Unexpected worker event: ' + msg.cmd)
     }
   }
-  const api = async (op, data) => {
-    proc.stdin.write(
-      JSON.stringify({ cmd: 'ui', panel: false, request: { op, data, seq: ++seq } }) + '\n',
-    )
+  const api = async (op, data, panel = false) => {
+    proc.stdin.write(JSON.stringify({ cmd: 'ui', panel, request: { op, data, seq: ++seq } }) + '\n')
     const msg = await waitFor('response')
     assert.equal(msg.seq, seq)
     assert.ok(msg.ok, msg.error)
@@ -58,9 +56,11 @@ async function withWorker(dir, home, fn) {
     await waitFor('ready')
     return await fn(api)
   } finally {
-    if (proc.exitCode == null) proc.stdin.end('{"cmd":"exit"}\n')
-    const [code] = await exited
-    assert.equal(code, 0)
+    if (crash) assert.ok(proc.kill('SIGKILL'))
+    else if (proc.exitCode == null) proc.stdin.end('{"cmd":"exit"}\n')
+    const [code, signal] = await exited
+    if (crash) assert.ok(signal || code !== 0)
+    else assert.equal(code, 0)
   }
 }
 

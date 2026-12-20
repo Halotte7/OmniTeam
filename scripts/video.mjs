@@ -13,14 +13,49 @@ if (
   !(proof.parallelOverlapMs > 0)
 )
   throw Error('A verified native parallel run is required')
+const negotiated = proof.handoffs?.some((h) => h.exchange === 'decision')
 const sections = [
-  ['input', '提出目标', '给出文件名、分工要求和验收条件。', 'Set the goal', 4],
+  ['input', '新建项目', '工作区与悬浮挂件独立显示。', 'Start a project', 2],
+  ['memory', '项目记忆', '记录这个项目的规则，启动时可以逐条选择。', 'Project memory', 4],
+  [
+    'example',
+    '提出目标',
+    proof.localModel
+      ? '选好两位成员与模型，指定 Designer 向 Analyst 提问。'
+      : '给出文件名、分工要求和验收条件。',
+    'Set the goal',
+    5,
+  ],
   ['scope', '确认授权', '核对共享范围、订阅通道和调用上限。', 'Check permissions', 3],
-  ['plan', '团队规划', '负责人按任务选择角色，确定依赖关系。', 'Plan the work', 3],
+  ['plan', '团队规划', '负责人拆分任务，确定分工与依赖关系。', 'Plan the work', 3],
   ['parallel', '并行执行', 'Designer 写欢迎语，Analyst 整理开放时间。', 'Work in parallel', 6],
-  ['review', '交叉审核', 'Reviewer 收到双方的回复与文件提案，独立核对要求。', 'Review handoffs', 4],
+  [
+    'dialogue',
+    '成员问答',
+    'Designer 通过 Codex 提问，本地 Analyst 用 Ollama 答复。',
+    'Consult a teammate',
+    4,
+  ],
+  negotiated
+    ? [
+        'review',
+        '协商与审核',
+        '两份草稿有分歧，负责人合并提案，再交由审核员检查。',
+        'Resolve and review',
+        9,
+      ]
+    : ['review', '交叉审核', '审核员根据原始要求核对成员报告和文件提案。', 'Review handoffs', 4],
+  [
+    'renewal',
+    '追加授权',
+    '达到上限时暂停，检查已完成的工作，明确批准追加次数。',
+    'Approve more calls',
+    4,
+  ],
+  ['resumed', '从断点继续', '保留已经验证的交付和用量，只补做剩余步骤。', 'Resume the task', 4],
   ['diff', '审批变更', '检查逐行差异。批准之前，提案留在独立工作区。', 'Approve changes', 5],
   ['delivery', '交付文件', '两份文件已写入项目，内容与审核稿一致。', 'Deliver files', 3],
+  ['trace', '追溯消息', '从挂件定位原文，再查看这条答复对应的调用回执。', 'Trace a reply', 5],
   ['usage', '检查用量', '订阅调用和 API 费用分开记录，未返回的额度显示为未知。', 'Inspect usage', 4],
 ]
 const compact = join(dir, 'edit')
@@ -58,7 +93,14 @@ for (const [id, name, desc, en, seconds] of sections) {
     '<rect x="48" y="132" width="1376" height="902" rx="10" fill="#dce3f3"/>' +
     text(1482, 207, '桌面悬浮挂件', 26, '#1e3156', 'bold') +
     text(1482, 248, 'Live monitor', 21, '#607298') +
-    text(1482, 908, 'Codex CLI  /  ChatGPT', 23, '#273c6a', 'bold') +
+    text(
+      1482,
+      908,
+      proof.localModel ? 'ChatGPT  +  Ollama' : 'Codex CLI  /  ChatGPT',
+      23,
+      '#273c6a',
+      'bold',
+    ) +
     text(1482, 948, '原生应用实录 · 等待片段已加速', 19, '#57698a') +
     text(1482, 1006, en, 24, '#4053cb', 'bold') +
     '</svg>'
@@ -83,13 +125,19 @@ execFileSync(
     'error',
     '-y',
     ...['mat', 'main', 'panel'].flatMap((p) => ['-framerate', '3', '-i', p + '%04d.png']),
+    '-filter_complex_threads',
+    '2',
     '-filter_complex',
     '[1:v]scale=1364:890:force_original_aspect_ratio=decrease:flags=lanczos[main];[2:v]scale=412:-2:flags=lanczos[panel];[0:v][main]overlay=54:138[base];[base][panel]overlay=1462:278,fps=24,format=yuv420p[done]',
     '-map',
     '[done]',
+    '-frames:v',
+    String(index * 8),
     '-an',
     '-vcodec',
     'libx264',
+    '-threads',
+    '3',
     '-crf',
     '15',
     '-preset',
