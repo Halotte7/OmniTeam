@@ -1,5 +1,5 @@
 import { portNumber, services, type Profile, type Receipt } from '../shared'
-import { maxOutput } from '../core/router'
+import { maxOutput, ConnectionBlocked, RetryLater } from '../core/router'
 export type Transport = (url: string, init: RequestInit) => Promise<Response>
 function loopback(port: number | undefined, method: 'show' | 'tags' | 'chat') {
   return 'http://127.0.0.1:' + portNumber.parse(port ?? 11434) + '/api/' + method
@@ -123,6 +123,12 @@ export function parseResponse(p: Profile, b: any): Receipt {
     model: typeof b.model === 'string' ? b.model.slice(0, 100) : undefined,
   }
 }
+// RFC 9110 §10.2.3. Unreasonably long intervals are not shortened and retried.
+export function retryMs(value: string | null, now = Date.now()) {
+  const input = value?.trim() || ''
+  const ms = /^\d+$/.test(input) ? Number(input) * 1000 : Date.parse(input) - now
+  return Number.isNaN(ms) ? 2000 : Math.max(750, ms)
+}
 async function json(res: Response) {
   if (!res.ok) {
     await res.body?.cancel()
@@ -133,7 +139,14 @@ async function json(res: Response) {
           string
         >
       )[res.status] ?? '请求失败'
-    throw Error('HTTP ' + res.status + ' · ' + reason)
+    const message = 'HTTP ' + res.status + ' · ' + reason
+    if ([401, 403, 404].includes(res.status)) throw new ConnectionBlocked(message)
+    if ([429, 502, 503, 504].includes(res.status)) {
+      const ms = retryMs(res.headers.get('retry-after'))
+      if (ms > 90000) throw new ConnectionBlocked(message + '，服务要求稍后重试，本轮停止使用这条连接')
+      throw new RetryLater(message, ms)
+    }
+    throw Error(message)
   }
   const reader = res.body?.getReader()
   if (!reader) throw Error('响应为空')
