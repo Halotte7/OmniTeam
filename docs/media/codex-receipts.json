@@ -2,16 +2,85 @@
   "host": "OmniTeam.exe",
   "worker": "bundled",
   "authentication": "ChatGPT via official Codex CLI",
-  "parallelOverlapMs": 11811,
+  "localModel": "qwen2.5:1.5b",
+  "subscription": 6,
+  "local": 2,
+  "paidAPI": 0,
+  "limit": 8,
+  "additionalCalls": 0,
+  "restarts": 0,
+  "handoffs": [
+    {
+      "from": "leader",
+      "to": "team",
+      "exchange": "strategy",
+      "sourceCall": 1
+    },
+    {
+      "from": "leader",
+      "to": "designer",
+      "exchange": "assignment",
+      "sourceCall": 1
+    },
+    {
+      "from": "leader",
+      "to": "analyst",
+      "exchange": "assignment",
+      "sourceCall": 1
+    },
+    {
+      "from": "analyst",
+      "to": "reviewer",
+      "exchange": "handoff",
+      "sourceCall": 3
+    },
+    {
+      "from": "designer",
+      "to": "analyst",
+      "exchange": "question",
+      "sourceCall": 2
+    },
+    {
+      "from": "analyst",
+      "to": "designer",
+      "exchange": "answer",
+      "sourceCall": 4
+    },
+    {
+      "from": "designer",
+      "to": "reviewer",
+      "exchange": "handoff",
+      "sourceCall": 5
+    },
+    {
+      "from": "designer",
+      "to": "leader",
+      "exchange": "proposal",
+      "sourceCall": 6
+    },
+    {
+      "from": "leader",
+      "to": "reviewer",
+      "exchange": "decision",
+      "sourceCall": 7
+    },
+    {
+      "from": "reviewer",
+      "to": "user",
+      "exchange": "approval",
+      "sourceCall": 8
+    }
+  ],
+  "parallelOverlapMs": 33527,
   "checks": {
     "emptyBeforeApproval": true,
     "approvedFilesMatch": true
   },
-  "calls": 4,
+  "calls": 8,
   "stages": [
     {
       "sequence": 1,
-      "at": 1797706500674,
+      "at": 1797735016215,
       "from": "system",
       "to": "leader"
     },
@@ -19,59 +88,123 @@
       "sequence": 1,
       "billing": "subscription",
       "ok": true,
-      "at": 1797706513251,
+      "at": 1797735046549,
       "from": "leader",
       "to": "system",
-      "input": 13535,
-      "output": 147
+      "input": 13484,
+      "output": 152
     },
     {
       "sequence": 2,
-      "at": 1797706513255,
+      "at": 1797735046559,
       "from": "system",
       "to": "designer"
     },
     {
       "sequence": 3,
-      "at": 1797706513276,
+      "at": 1797735046597,
       "from": "system",
       "to": "analyst"
+    },
+    {
+      "sequence": 3,
+      "billing": "local",
+      "ok": true,
+      "at": 1797735080124,
+      "from": "analyst",
+      "to": "system",
+      "input": 449,
+      "output": 93
     },
     {
       "sequence": 2,
       "billing": "subscription",
       "ok": true,
-      "at": 1797706525087,
+      "at": 1797735095440,
       "from": "designer",
       "to": "system",
-      "input": 13435,
-      "output": 61
-    },
-    {
-      "sequence": 3,
-      "billing": "subscription",
-      "ok": true,
-      "at": 1797706525409,
-      "from": "analyst",
-      "to": "system",
-      "input": 13456,
-      "output": 83
+      "input": 13399,
+      "output": 27
     },
     {
       "sequence": 4,
-      "at": 1797706526476,
+      "at": 1797735095453,
+      "from": "system",
+      "to": "analyst"
+    },
+    {
+      "sequence": 4,
+      "billing": "local",
+      "ok": true,
+      "at": 1797735107066,
+      "from": "analyst",
+      "to": "system",
+      "input": 346,
+      "output": 44
+    },
+    {
+      "sequence": 5,
+      "at": 1797735107077,
+      "from": "system",
+      "to": "designer"
+    },
+    {
+      "sequence": 5,
+      "billing": "subscription",
+      "ok": true,
+      "at": 1797735159029,
+      "from": "designer",
+      "to": "system",
+      "input": 13481,
+      "output": 58
+    },
+    {
+      "sequence": 6,
+      "at": 1797735166391,
+      "from": "system",
+      "to": "designer"
+    },
+    {
+      "sequence": 6,
+      "billing": "subscription",
+      "ok": true,
+      "at": 1797735220373,
+      "from": "designer",
+      "to": "system",
+      "input": 13376,
+      "output": 78
+    },
+    {
+      "sequence": 7,
+      "at": 1797735220388,
+      "from": "system",
+      "to": "leader"
+    },
+    {
+      "sequence": 7,
+      "billing": "subscription",
+      "ok": true,
+      "at": 1797735270616,
+      "from": "leader",
+      "to": "system",
+      "input": 13518,
+      "output": 58
+    },
+    {
+      "sequence": 8,
+      "at": 1797735270631,
       "from": "system",
       "to": "reviewer"
     },
     {
-      "sequence": 4,
+      "sequence": 8,
       "billing": "subscription",
       "ok": true,
-      "at": 1797706538934,
+      "at": 1797735316859,
       "from": "reviewer",
       "to": "system",
-      "input": 13644,
-      "output": 174
+      "input": 13630,
+      "output": 233
     }
   ],
   "files": [
@@ -79,5 +212,5 @@
     "hours.txt"
   ],
   "approved": true,
-  "commit": "3467196822a397e347b9d6e7379c16981a9463c4"
+  "commit": "168aa0b70f7463ecceee180d4d5a68e5e3e5582a"
 }
