@@ -1,7 +1,7 @@
 {
   "name": "omniteam-desktop",
   "productName": "OmniTeam",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A local-first desktop workspace for real multi-agent collaboration",
   "author": "OmniTeam contributors",
   "license": "MIT",
@@ -16,6 +16,8 @@
     "verify:workflow": "node scripts/test.mjs workflow",
     "verify:experience": "node scripts/test.mjs experience",
     "verify:connections": "node scripts/test.mjs connections",
+    "verify:budget": "node scripts/test.mjs budget",
+    "verify:api-flow": "node scripts/test.mjs api-flow",
     "verify:quick-start": "node scripts/test.mjs quick-start",
     "verify:monitor": "node scripts/test.mjs monitor",
     "verify:overnight": "node scripts/overnight.mjs",

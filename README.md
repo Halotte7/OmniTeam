@@ -2,17 +2,17 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Watch the 0.7 walkthrough](docs/media/quick-start.mp4) · [Multi-agent demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
+[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Model selection walkthrough](docs/media/api-routing.mp4) · [Codex walkthrough](docs/media/quick-start.mp4) · [Multi-agent demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
 
 OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared goal. Pick the files they can read, select the providers you trust, and give the team a call limit. A leader assigns tasks, specialists exchange work, and a reviewer checks the combined proposal. You see the proposed diff before anything reaches your project.
 
-![OmniTeam 0.7 task composer with a signed-in Codex profile](docs/media/quick-workspace.png)
+![OmniTeam task composer with DeepSeek Flash and Pro sharing one optional API budget](docs/media/api-dual.png)
 
 ## First run
 
-1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.7.0/OmniTeam-0.7.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.7.0/OmniTeam-0.7.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.8.0/OmniTeam-0.8.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.8.0/OmniTeam-0.8.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. **ChatGPT subscription.** If [Codex CLI](https://developers.openai.com/codex/auth/) is signed in, type a goal in an empty workspace. With only Codex selected and no shared material, choose **启动团队** to start. This consumes subscription usage. There are no API rates to enter. The UI is in Simplified Chinese.
-3. **API or local.** Open **模型连接 → 添加模型**. Search for `DeepSeek`, `通义千问` or `4o mini`, pick a model, check the destination and enter your key. Known prices fill in automatically. Set a positive run budget and review the recipients before using an API. For Ollama, choose **本地** to discover installed models.
+3. **API or local.** Open **模型连接 → 添加模型**. Search for `DeepSeek`, `通义千问` or `4o mini`, confirm the destination, select one or more models from that provider and enter the key once. Known rates and tiers fill in separately. Enter a positive USD limit under the task before confirming any API run. For Ollama, choose **本地** to discover installed models.
 4. Open **共享文件** or **半自主** to adjust inputs and permissions below the goal. Shared content, multiple recipients and API calls require inline review. Use **悬浮挂件** to follow handoffs and **文件变更** to review the actual diff.
 
 **Double-click to start.** The app includes its own runtime. Install the official Codex CLI separately. If ChatGPT is already signed in, OmniTeam detects it on startup. In **模型连接**, choose **试运行** for a real, opt-in verification that consumes subscription usage. **查询额度** requests a time-limited usage snapshot through the [official app server](https://developers.openai.com/codex/app-server/). If Windows blocks the CLI's data directory, try the standard installation first. The optional independent sign-in uses its own application directory. See [troubleshooting](docs/INSTALL.md#troubleshooting).
@@ -31,11 +31,19 @@ OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared 
 
 [Live handoff](docs/media/quick-handoff.png) · [Subscription result](docs/media/quick-result.png) · [Usage receipts](docs/media/quick-receipts.json)
 
+## One key, several models
+
+1. Open **模型连接 → 添加模型 → API**. Select Flash and Pro, then save both. If you already have Flash, use **同密钥添加型号** on that row to add Pro without retyping the key. The old Flash ID is recognized as the same model.
+2. Choose **用这组模型** to take the group into your draft. The model menu also supports a custom subset or **只用它** for one model. Use **按角色指定** for a one-run binding. Unbound roles can switch models between steps. A bound role never falls back to another model.
+3. Enter **本轮 API 预算** under the goal. For example, `0.05` sets one shared USD limit for this run. Empty or zero blocks API dispatch. Subscriptions and local calls stay separate. The confirmation view previews the first route and its reservation. Actual charges depend on the provider.
+
+[Select multiple models](docs/media/api-multiple.png) · [Assign by role](docs/media/api-roles.png) · [Review the first route](docs/media/api-review.png) · [Windows walkthrough with synthetic keys](docs/media/api-routing.mp4)
+
 ## Models and rates
 
 [Automatic pricing](docs/media/model-pricing.png) · [Sources and limits](docs/PRICING.md) · [Decimal entry](docs/media/model-decimal.png)
 
-The bundled catalog covers 71 models from eight vendors. Optional public lookups fill gaps. You can save unpriced connections for later. They remain ineligible for tasks until priced. Custom rates accept values such as `0.035`. Existing rates are preserved until you apply and save a change.
+The bundled catalog includes 71 model IDs across eight vendors, including compatibility aliases. Optional public lookups fill gaps. You can save unpriced connections for later. They remain ineligible for tasks until priced. Custom rates accept values such as `0.035`. Existing rates are preserved until you apply and save a change.
 
 ## What happens after you give the team a goal?
 

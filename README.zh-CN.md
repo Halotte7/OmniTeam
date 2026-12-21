@@ -2,17 +2,17 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [看 0.7 上手演示](docs/media/quick-start.mp4) · [多轮协商实录](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
+[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [多模型与预算演示](docs/media/api-routing.mp4) · [Codex 上手演示](docs/media/quick-start.mp4) · [多轮协商实录](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
 
 给出目标，选定团队能读取的文件和能使用的模型，OmniTeam 就会在桌面上组织一次协作。负责人拆解任务，成员并行起草、交换结果，审核员检查合并稿。你可以跟踪每次交接，在文件进入项目之前逐行核对差异。
 
-![OmniTeam 0.7 实测，在工作台直接写目标和调整文件权限](docs/media/quick-workspace.png)
+![任务输入区下方直接设置本轮预算，Flash 和 Pro 共享预算](docs/media/api-dual.png)
 
 ## 第一次使用
 
-1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.7.0/OmniTeam-0.7.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.7.0/OmniTeam-0.7.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.8.0/OmniTeam-0.8.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.8.0/OmniTeam-0.8.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 2. **ChatGPT 订阅**可直接复用本机 [Codex 官方登录](https://developers.openai.com/codex/auth/)。在空白项目里写下目标，例如“请为图书馆写一句欢迎词”。只用一个已登录的 Codex、没有共享内容时，点「启动团队」即可。订阅会消耗套餐用量，页面不要求输入单价或 API 预算。
-3. **使用 API** 时，点「模型连接 → 添加模型」，直接搜 `DeepSeek`、`通义千问` 或 `4o mini`。选中型号后核对服务商和自动匹配的价格，再输入密钥。本轮选好预算后再确认执行。也可选择「本地」，自动查找已安装的 Ollama 模型。
+3. **使用 API** 时，点「模型连接 → 添加模型」，直接搜 `DeepSeek`、`通义千问` 或 `4o mini`。核对服务商后勾选一个或多个型号，只需填写一次密钥。系统逐个匹配价格和等级。在任务目标下方填好本轮预算再确认。也可选择「本地」，自动查找已安装的 Ollama 模型。
 4. 选择「共享文件」或「半自主」，直接在任务下方调整。共享文件、记忆、多个候选模型或付费 API 都会展开核对区。打开「悬浮挂件」查看分工，在「文件变更」核对完整提案并批准或拒绝。
 
 **双击即可启动**。安装包内置运行时，已登录 ChatGPT 的官方 Codex CLI 会被自动识别。首次使用可在「模型连接」里完成登录，再选择「试运行」发起一次真实订阅验证。点击「查询额度」可查看官方返回的用量窗口。如果 Codex 登录目录受限，先使用默认安装位置。仍受限时可选择独立登录。[查看常见问题](docs/INSTALL.md#troubleshooting)
@@ -31,11 +31,19 @@
 
 [真实交接](docs/media/quick-handoff.png) · [订阅结果](docs/media/quick-result.png) · [调用回执](docs/media/quick-receipts.json)
 
+## 一把密钥，多个模型
+
+1. **添加型号**。在「模型连接 → 添加模型 → API」选择 DeepSeek，同时勾选 Flash 和 Pro，点「保存 2 个模型」。已经添加 Flash 时，在原连接上点「同密钥添加型号」补选 Pro，保留原配置。旧版 Flash 名称和新名称按同一型号处理。
+2. **选择分工**。点「用这组模型」返回草稿。也可以在任务里勾选任意组合，或点「只用它」。默认按步骤和职责选用模型。点「按角色指定」可以让某个角色本轮只使用指定型号，其他角色仍自动分配。
+3. **核对费用**。「本轮 API 预算」就在任务目标下方。例如输入 `0.05`，整支团队本轮共用 0.05 美元。留空或填 0 时不会调用 API，订阅和本地用量另计。确认页显示首步预计型号和预留金额，实际扣费以服务商账单为准。
+
+[多选型号](docs/media/api-multiple.png) · [角色分工](docs/media/api-roles.png) · [确认本轮授权](docs/media/api-review.png) · [Windows 操作演示，使用测试密钥](docs/media/api-routing.mp4)
+
 ## 模型和价格
 
 [选中型号自动填价](docs/media/model-pricing.png) · [价格来源与边界](docs/PRICING.md) · [小数输入](docs/media/model-decimal.png)
 
-内置 8 家服务的 71 个型号。联网目录可补充缺价的型号，无法核对的连接可以先保存，暂不分配任务。使用自定义报价时可以直接输入 `0.035`。旧版价格保留，可从「核对价格」比较并采用目录价。
+内置 8 家服务的 71 个模型 ID，包含兼容旧名。联网目录可补充缺价的型号，无法核对的连接可以先保存，暂不分配任务。使用自定义报价时可以直接输入 `0.035`。旧版价格保留，可从「核对价格」比较并采用目录价。
 
 ## 给出目标之后，团队怎么协作？
 
