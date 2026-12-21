@@ -86,6 +86,10 @@ const notices = [
   '@fontsource-variable/manrope',
   '@fontsource/ibm-plex-mono',
 ].map((name) => name + '\n\n' + readFileSync(join('node_modules', name, 'LICENSE'), 'utf8'))
+notices.push(
+  'models.dev · https://github.com/anomalyco/models.dev\n\n' +
+    readFileSync('docs/LICENSE-models.dev.txt', 'utf8'),
+)
 writeFileSync(join(out, 'THIRD-PARTY-NOTICES.txt'), notices.join('\n\n=========================\n\n'))
 if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) throw Error('Expected a numeric desktop version')
 writeFileSync(
