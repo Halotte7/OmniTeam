@@ -24,6 +24,7 @@ import {
   type Snapshot,
 } from '../shared'
 import { act, currentProject, Modal } from './common'
+import { TaskPanel } from './task-panel'
 
 const saveMemory = (p: Project, edit: object) =>
   act('memory', { project: p.id, version: p.memoryVersion ?? 0, edit })
@@ -123,7 +124,7 @@ export function MemoryPicker({
       .reduce((sum, n) => sum + n.text.length + (n.id === 'brief' ? 0 : n.title.length + 2), 0) +
     Math.max(0, ids.length - 1)
   return (
-    <Modal name="本轮共享记忆" close={close}>
+    <TaskPanel name="本轮共享记忆" close={close}>
       <div className="row modes recall-mode">
         <button
           className={smart ? 'active' : ''}
@@ -200,7 +201,7 @@ export function MemoryPicker({
           {ids.length ? '使用 ' + ids.length + ' 条记忆' : smart ? '随目标匹配' : '本轮不共享记忆'}
         </button>
       </div>
-    </Modal>
+    </TaskPanel>
   )
 }
 

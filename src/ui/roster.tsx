@@ -12,7 +12,8 @@ import {
   type Profile,
   type Role,
 } from '../shared'
-import { Avatar, Modal } from './common'
+import { Avatar } from './common'
+import { TaskPanel } from './task-panel'
 import { reviewBoundary } from '../core/team'
 
 export function roster(s: Snapshot, models: Profile[], spec: RequestSpec) {
@@ -37,18 +38,21 @@ export function Roster({
   models,
   spec,
   select,
+  open,
+  setOpen,
 }: {
   s: Snapshot
   models: Profile[]
   spec: RequestSpec
   select: (o: Partial<RequestSpec>) => void
+  open: boolean
+  setOpen: (show: boolean) => void
 }) {
   const { roles, pool, assigned, reviewer } = roster(s, models, spec)
   const [all, requireAll] = useState(false)
   const [independent, reserve] = useState(false)
   const [rounds, setRounds] = useState(spec.dialogueRounds ?? 3)
   const [pair, ask] = useState<RequestSpec['consultation']>()
-  const [open, setOpen] = useState(false)
   const [choice, change] = useState<string[]>()
   const [pins, setPins] = useState<NonNullable<RequestSpec['assignments']>>([])
   const eligible = eligibleRoles(s.roles, models, {
@@ -100,8 +104,13 @@ export function Roster({
       <button
         className="roster"
         aria-label="调整本轮团队"
+        aria-expanded={open}
         title="为本轮选择可参与的成员"
         onClick={() => {
+          if (open) {
+            setOpen(false)
+            return
+          }
           change(spec.workers?.filter((id) => available.includes(id)))
           setPins(spec.assignments || [])
           requireAll(!!spec.includeAll)
@@ -146,7 +155,7 @@ export function Roster({
         )}
       </button>
       {open && (
-        <Modal name="调整本轮团队" close={() => setOpen(false)}>
+        <TaskPanel name="调整本轮团队" close={() => setOpen(false)}>
           <p>只影响本轮任务。负责人负责拆分目标，审核员检查交付结果。</p>
           <div className="row modes">
             <button
@@ -375,7 +384,7 @@ export function Roster({
               确定 · {chosen.length}
             </button>
           </div>
-        </Modal>
+        </TaskPanel>
       )}
     </>
   )

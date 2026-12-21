@@ -1,0 +1,432 @@
+/* Keep the destination, model and save action in one scrollable workspace. */
+.settings.connection-editor {
+  max-width: 970px;
+  padding-block: clamp(20px, 4.2vh, 48px) 16px;
+  container: connection / inline-size;
+  overflow-wrap: anywhere;
+}
+.connection-head,
+.picker-title,
+.key-note,
+.save-connection,
+.connection-advanced summary,
+.price-attribution summary,
+.rate-card strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.connection-head {
+  margin-bottom: 22px;
+}
+.connection-head h1 {
+  font-size: 23px;
+}
+.connection-head .icon {
+  margin-inline-start: -4px;
+}
+.channel-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.channel-choices button {
+  justify-content: flex-start;
+  padding: 12px 16px;
+  text-align: start;
+  border-radius: 12px;
+  font-size: 14px;
+  gap: 12px;
+}
+.channel-choices button svg:first-child {
+  width: 21px;
+  height: 21px;
+}
+.channel-choices span {
+  flex: 1;
+}
+.channel-choices small {
+  display: block;
+  font-weight: 450;
+  margin-top: 2px;
+}
+.connection-editor small,
+.price-attribution summary,
+.rate-values,
+.save-connection > span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.desktop .settings.connection-editor .channel-choices [aria-pressed='true'] {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--tint) 60%, var(--base));
+  border-color: color-mix(in srgb, var(--blue) 65%, var(--base));
+}
+.connection-editor fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.channel-form {
+  display: grid;
+  align-items: start;
+  gap: 26px;
+  grid-template-columns: minmax(0, 0.91fr) minmax(0, 1.27fr);
+}
+.destination,
+.service-models,
+.model-picker,
+.advanced-fields,
+.custom-price,
+.plan-help {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.channel-form label {
+  min-width: 0;
+}
+.service-models .custom-id {
+  align-self: start;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  max-width: 100%;
+}
+.connection-editor :is(input, select) {
+  min-width: 0;
+}
+.destination select,
+.destination input {
+  font-size: 14px;
+}
+.key-note,
+.account-fetch + small {
+  margin-top: -7px;
+  color: var(--muted);
+  font-weight: 450;
+}
+.key-note svg,
+.plan-help svg {
+  color: var(--teal);
+}
+.account-fetch {
+  align-self: flex-start;
+}
+.connection-editor .field-warning {
+  color: var(--red);
+}
+.account-fetch:disabled {
+  opacity: 0.67;
+}
+.model-picker {
+  gap: 7px;
+}
+.picker-title {
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.picker-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--stroke, #d6ddea);
+  border-radius: 9px;
+  padding-inline: 11px 5px;
+  min-height: 42px;
+}
+.picker-input:focus-within {
+  outline: 3px solid var(--tint);
+  border-color: var(--blue);
+}
+.picker-input > svg {
+  color: var(--muted);
+}
+.desktop .model-picker .picker-input input {
+  border: 0;
+  outline: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.picker-input .icon {
+  min-height: 28px;
+  width: 28px;
+}
+.model-results {
+  max-height: 205px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
+  scrollbar-gutter: stable;
+}
+.desktop .settings .model-results .lookup-option {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  text-align: start;
+  padding: 9px 10px;
+  gap: 8px;
+  color: var(--ink);
+  white-space: normal;
+  flex-wrap: wrap;
+}
+.lookup-option:focus-visible {
+  outline-offset: -3px;
+}
+.lookup-option strong {
+  font-weight: 650;
+  flex: 1;
+  min-width: min(126px, 100%);
+  overflow-wrap: anywhere;
+}
+.lookup-option span {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+.desktop .settings .model-results .lookup-option:is(:hover, .highlight, [aria-selected='true']) {
+  background: var(--tint);
+  color: var(--blue);
+}
+.model-results .listed {
+  font-size: 11px;
+  color: var(--teal);
+}
+.market-sync .bare,
+.rate-card .bare,
+.custom-price .bare {
+  padding: 3px 5px;
+  min-height: 28px;
+  font-size: 12px;
+  color: var(--blue);
+  white-space: normal;
+}
+.desktop .settings .rate-alert {
+  padding: 3px 5px;
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--blue);
+  white-space: normal;
+}
+.rate-card .compare-price {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.market-sync label {
+  font-size: 12px;
+  font-weight: 500;
+}
+.market-sync {
+  margin-top: -6px;
+}
+.market-sync small {
+  display: block;
+  margin-top: 3px;
+}
+.rate-card,
+.custom-price,
+.subscription-info {
+  background: var(--wash);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.rate-card .picker-title > strong {
+  color: var(--teal);
+  font-size: 13px;
+}
+.rate-card .picker-title > strong svg {
+  width: 16px;
+  height: 16px;
+}
+.rate-values {
+  display: flex;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin: 6px 0 9px;
+}
+.rate-values b {
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  color: var(--ink);
+}
+.rate-values span {
+  margin-inline-start: auto;
+}
+.settings.connection-editor details {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.price-attribution summary,
+.connection-advanced summary {
+  cursor: pointer;
+  list-style: none;
+}
+.price-attribution summary {
+  gap: 3px;
+  font-weight: 500;
+}
+.price-attribution svg {
+  width: 14px;
+  height: 14px;
+}
+.price-attribution[open] svg {
+  transform: rotate(90deg);
+}
+.price-attribution p,
+.pending-price p,
+.custom-price p {
+  font-size: 12px;
+  margin-block: 4px;
+}
+.custom-price .formgrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.custom-price input[aria-invalid='true']:not(:focus) {
+  border-color: var(--red);
+}
+.subscription-info h3 {
+  margin: 10px 0 6px;
+}
+.subscription-info small {
+  display: block;
+  margin-top: 12px;
+}
+.subscription-info > svg {
+  color: var(--blue);
+}
+.settings.connection-editor .connection-advanced {
+  margin-block: 24px 6px;
+  border-block-start: 1px solid var(--line);
+}
+.connection-advanced summary {
+  padding: 14px 4px;
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.connection-advanced summary svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.connection-advanced summary small {
+  font-weight: 450;
+  margin-inline-start: auto;
+}
+.connection-advanced[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.advanced-fields .formgrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.connection-editor .advanced-fields {
+  padding: 2px 4px 18px;
+}
+.save-connection {
+  position: sticky;
+  bottom: 0;
+  padding: 14px 0;
+  background: var(--base);
+  border-top: 1px solid var(--line);
+  z-index: 2;
+}
+.save-connection span {
+  flex: 1;
+}
+.save-connection .primary {
+  padding-inline: 20px;
+}
+main:has(.connection-editor) {
+  scroll-padding-block: 16px 94px;
+}
+@container connection (max-width:670px) {
+  .channel-choices button {
+    gap: 8px;
+    padding: 10px;
+  }
+  .channel-choices small {
+    display: none;
+  }
+  .channel-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .search-first .service-models {
+    grid-row: 1;
+  }
+  .settings.connection-editor .connection-advanced {
+    margin-top: 16px;
+  }
+  .channel-choices {
+    margin-bottom: 18px;
+  }
+  .connection-head {
+    margin-bottom: 16px;
+  }
+  .model-results {
+    max-height: 160px;
+  }
+}
+@container connection (max-width:460px) {
+  .channel-choices {
+    gap: 6px;
+  }
+  .channel-choices button {
+    padding: 10px 6px;
+    justify-content: center;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .channel-choices button svg:first-child {
+    width: 16px;
+    height: 16px;
+  }
+  .channel-choices button svg:last-child {
+    display: none;
+  }
+  .channel-choices button span {
+    flex: none;
+  }
+  .advanced-fields .formgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rate-card,
+  .custom-price,
+  .subscription-info {
+    padding: 10px 12px;
+  }
+  .connection-advanced summary {
+    gap: 6px;
+  }
+  .save-connection {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    padding-block: 8px;
+  }
+  .save-connection span {
+    flex-basis: 100%;
+  }
+  .save-connection .primary {
+    padding-inline: 12px;
+  }
+  main:has(.connection-editor) {
+    scroll-padding-block-end: 120px;
+  }
+}

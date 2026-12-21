@@ -1,0 +1,267 @@
+.compose {
+  container: task / inline-size;
+  padding-block-start: clamp(24px, 5.6vh, 64px);
+}
+.compose .intro {
+  min-height: 38px;
+  margin-bottom: 20px;
+}
+.compose .intro h1 {
+  font-size: 26px;
+}
+.compose .undo-draft {
+  padding-inline: 0;
+  color: var(--blue);
+}
+.compose .composer {
+  border-radius: 16px;
+}
+.compose .composer textarea {
+  field-sizing: content;
+  height: auto;
+  min-height: clamp(110px, 16vh, 168px);
+  max-height: 35vh;
+  overflow-y: auto;
+  resize: vertical;
+}
+.compose-tools .bare[aria-expanded='true'],
+.summary .review-link:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--blue);
+}
+.compose .summary {
+  align-items: center;
+  margin: 5px 0;
+  min-height: 34px;
+}
+.compose .summary .review-link {
+  gap: 5px;
+}
+.compose .inline-rule {
+  padding: 2px 8px;
+  color: var(--teal);
+  font-size: 12px;
+}
+.task-panel {
+  margin-block-start: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised, var(--base));
+  scroll-margin-block: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-panel:focus {
+  outline: none;
+}
+.task-panel-title {
+  padding: 12px 16px 0 20px;
+}
+.task-panel-title h2 {
+  font-size: 16px;
+  letter-spacing: -0.2px;
+}
+.task-panel .modalbody,
+.task-panel .modalbody:has(.team-config) {
+  padding: 12px 20px 0;
+  gap: 13px;
+}
+.task-panel .modalbody > .row.end,
+.task-panel .modalbody:has(.team-config) > .row.end {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  border-block-start: 1px solid var(--line);
+  padding-block: 12px;
+  background: var(--raised, var(--base));
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.task-panel .auth-project,
+.task-panel .auth-routing {
+  max-height: none;
+  overflow: visible;
+  gap: 10px;
+}
+.task-panel .auth-goal {
+  max-height: 5.5em;
+  overflow: auto;
+}
+.task-panel .auth-columns h3 {
+  font-size: 13px;
+}
+.task-panel .model-scope .auth-routing {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.task-panel .modelline {
+  cursor: pointer;
+}
+.task-panel .modelline:has(input:checked) {
+  color: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 30%, var(--line));
+  background: color-mix(in srgb, var(--tint) 48%, var(--base));
+}
+.task-panel .modelline:has(input:disabled) {
+  cursor: default;
+}
+.task-panel .modelline small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.task-panel .row > input[type='checkbox'] {
+  margin-inline-end: 0;
+}
+.task-panel .team-config {
+  max-height: none;
+}
+.task-panel .modalbody > :last-child:not(.end) {
+  margin-bottom: 18px;
+}
+.compose .task-budget {
+  border-radius: 10px;
+  background: var(--wash);
+  padding: 12px 14px;
+}
+.task-budget .row,
+.task-budget label,
+.budget-choices,
+.currency-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.task-budget .row {
+  column-gap: 14px;
+}
+.task-budget .currency-field {
+  position: relative;
+  max-width: 112px;
+}
+.currency-field b {
+  position: absolute;
+  inset-inline-start: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.currency-field input[type='text'] {
+  padding-block: 7px;
+  padding-inline: 24px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.currency-field input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.task-budget .budget-choices {
+  gap: 5px;
+}
+.budget-choices button {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.task-budget small,
+.task-budget p {
+  display: block;
+  color: var(--muted);
+  font-weight: 450;
+  font-size: 12px;
+  margin-top: 7px;
+}
+.task-budget p[role='alert'] {
+  color: var(--red);
+}
+.connect-actions {
+  flex-wrap: wrap;
+}
+@container task (max-width:624px) {
+  .task-panel .auth-columns,
+  .task-panel .modalbody:has(.team-config :is(.consult-policy, .model-assignments)) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .task-panel .auth-project,
+  .task-panel .auth-routing,
+  .task-panel .team-config {
+    border-inline: 0;
+    padding-inline: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .task-panel .modalbody,
+  .task-panel .modalbody:has(.team-config) {
+    padding: 12px 14px 0;
+  }
+  .task-panel-title {
+    padding: 10px 10px 0 14px;
+  }
+  .task-panel .modelline {
+    font-size: 12px;
+  }
+  .task-panel .formgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .task-panel .modalbody > .row.end button {
+    white-space: normal;
+  }
+  .task-panel .preview-issue {
+    flex-wrap: wrap;
+  }
+  .compose .intro h1 {
+    font-size: 22px;
+  }
+}
+@container task (max-width:380px) {
+  .compose .task-budget {
+    padding: 10px;
+  }
+  .budget-choices button {
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+  .task-panel .modalbody > .row.end {
+    gap: 5px;
+  }
+  .task-panel .modalbody > .row.end button {
+    padding-inline: 8px;
+  }
+  .compose .summary {
+    gap: 2px;
+  }
+  .task-panel .auth-columns h3 {
+    font-size: 12px;
+  }
+}
+@media (max-height: 760px) {
+  .settings.connection-editor {
+    padding-top: 20px;
+  }
+  .connection-head {
+    margin-bottom: 16px;
+  }
+  .channel-choices {
+    margin-bottom: 20px;
+  }
+  .model-results {
+    max-height: 170px;
+  }
+}
+.plan-help {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 6px 8px;
+  align-items: start;
+}
+.plan-help svg {
+  margin-top: 4px;
+  width: 16px;
+  height: 16px;
+}
+.plan-help small {
+  grid-column: 2;
+}

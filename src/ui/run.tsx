@@ -288,8 +288,8 @@ export function RunPage({
         <h3>资源用量</h3>
         <Meter r={r} />
         <p>
-          <RunQuota s={s} r={r} /> ·{' '}
-          {r.spec.budget ? 'API 预算 ' + usd(r.spec.budget) : '未启用 API 预算'}
+          <RunQuota s={s} r={r} />
+          {r.spec.budget ? ' · API 预算 ' + usd(r.spec.budget) : ''}
         </p>
         <div className="row archive-tools">
           <button
