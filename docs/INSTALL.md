@@ -7,18 +7,18 @@
 推荐使用更新后的 Windows 11 x64，已验证环境为 Windows 11。安装程序允许 Windows 10 及以上版本。应用依赖当前用户可用的 [.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework) 和 [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如希望保存 Git 历史，请安装 [Git for Windows](https://git-scm.com/download/win)。没有 Git 时，每份稿件保存在独立目录。
 
 1. 从 [GitHub Releases](https://github.com/Halotte7/OmniTeam/releases) 获取一个 Windows 构建和 `SHA256SUMS.txt`。预览版未签名。使用 PowerShell 核对文件，结果应与同版本清单一致。若不一致请不要运行。
-2. 运行 `OmniTeam-0.7.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.7.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
+2. 运行 `OmniTeam-0.8.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.8.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
 3. 选中桌面快捷方式选项，也可以从开始菜单打开。双击 `OmniTeam.exe` 即可，应用已带 Node.js 运行时。请保留同目录的 `runtime`、`ui`、`worker.cjs` 等文件。
 4. 首次进入时打开「模型连接」。只配置你愿意分享内容的服务。不需要账户的本地方案见下文。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.7.0-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.7.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.8.0-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.8.0-Windows-x64.zip
 ```
 
 The installer and ZIP share the same per-user data. The portable ZIP refers to the program files. It still saves data under Local AppData. The installer supports `/STANDALONE=1` to skip the uninstall registry entry and shortcuts, while retaining an uninstaller inside the chosen folder. This mode has been tested in an isolated directory. The standard per-user installer was also tested with its Start menu and optional desktop shortcuts. Both launch the native EXE directly.
 
-### 从 0.2 至 0.6 升级
+### 从 0.2 至 0.7 升级
 
 先完成或停止正在运行的任务，备份重要项目，关闭主窗口，再运行新版安装包，沿用原安装位置。应用数据独立保存在 `%LOCALAPPDATA%\OmniTeam\data`。已验证旧版待审批任务能保留，升级不会代你同意写入。没有写后核对时间的旧记录可以打开「交付结果 → 核对现状」检查当前内容。0.3 及更早版本的任务没有保存分步记录，无法从断点继续。0.4 的已保存进度沿用原问答协议和授权，升级不会自动给旧任务增加协商轮次。
 
@@ -85,9 +85,13 @@ This example is a compact test model. Use a model with sufficient context and in
 2. 已选定厂商时，可先粘贴密钥，点「读取账号模型」优先显示账号返回的型号。账号返回的型号带有标记。厂商可能不给予读取权限，也可能返回无法用于当前协议的条目。查询不会发起推理。已录入密钥时，搜索局限在当前服务商。
 3. 查看自动匹配的单价、来源和日期。如有私有报价，点「修改」，按美元 / 百万 Token 输入两项正数，允许 `0.035` 和 `.0095`。无法确定价格时可以先保存，连接会暂停参与调度。详见[价格目录和计费边界](PRICING.md)。
 4. 同一厂商和完全相同的接口可以选择复用已加密的密钥。更换服务商或自定义地址会清空输入。自己的 API Key 不会传给公共目录。保存后显示的本机密钥状态不能证明推理权限。
-5. 在工作台选择正数预算。只有 API 连接时，预算快捷键会直接显示在目标下方。混合连接时，点模型菜单或「运行设置」，选择预算并核对实际候选模型。
+5. 可一次勾选同一服务的多个型号，点「保存 2 个模型」等批量保存按钮。每个型号保留自己的价格和等级。点已选型号标签可以单独定价，点旁边的 × 取消选择。若已经保存过密钥，点原连接上的「同密钥添加型号」，只勾选要补充的型号。每条连接可单独停用或删除。
+6. 点「用这组模型」或单条连接的「用于任务」。也可以回到工作台打开模型菜单，自由勾选几个候选，或用「只用它」。同时启用订阅或本地模型时，点「只用 DeepSeek」可排除其他通道，前提是可用 API 都来自 DeepSeek。
+7. 有可用 API 时，目标下方直接显示「本轮 API 预算」。可点快捷金额或输入 `0.035` 这样的美元小数。金额由本轮全部 API 调用共享。留空或 0 禁用 API。主动勾选了 API 时，请先填写正数或取消勾选。新建任务和重新打开草稿需要重新授权费用。
+8. 「按角色指定」可让负责人、执行者或审核员本轮只使用某个型号。其他角色按每步需求自动路由。指定不保证该角色会接到任务，若必须让指定成员工作，请在团队面板选择范围并勾选「每位选中成员都要有任务」。要撤销临时分工，点「恢复自动分配」。
+9. 「核对并启动」显示首步预计型号与预留金额。预算不足以支持首步或必需角色时，先改预算或换型号。核对后再点「确认并运行」。[操作演示](media/api-routing.mp4) 使用测试密钥并停在确认页。
 
-Search for a provider or model before entering a key. Use **读取账号模型** only when you want an authenticated list from the chosen provider. The [pricing guide](PRICING.md) explains reference rates, offline use and what counts towards the API budget.
+Select one or more API models at a single provider. Use **同密钥添加型号** on a saved connection to extend the group. Set a per-task USD budget under the goal, then leave the routing on automatic or choose **按角色指定** to bind individual roles. Check the first-step preview and the recipient list before dispatch. Use **读取账号模型** only when you want an authenticated list from the chosen provider. The [pricing guide](PRICING.md) explains reference rates, offline use and what counts towards the API budget.
 
 | Service | Protocol and official reference |
 | --- | --- |
@@ -108,7 +112,7 @@ The fixed endpoints are listed in [the provider registry](../src/shared.ts). Som
 
 按 `Ctrl + N`，在输入框里写下目标，例如“为图书馆写一句欢迎词，另写一段周一至周五 9 时至 17 时的开放时间说明。分别交付 welcome.txt 和 hours.txt。”保留「半自主」，先核对两份提案再批准。
 
-若只想为当前任务指定审核模型，在「自动组队 → 本轮模型分工」选择 Reviewer 的模型。若希望长期锁定，请使用「团队角色 → Reviewer」。工作角色、负责人和审核员均须存在匹配模型。
+若只想为当前任务指定审核模型，在「按角色指定」或「自动组队 → 本轮模型分工」选择 Reviewer 的模型。若希望长期锁定，请使用「团队角色 → Reviewer」。工作角色、负责人和审核员均须存在匹配模型。
 
 「共享文件」只接受已选的 UTF-8 文本。最多 30 个文件，总计 26,000 个字符，单个文件不超过 80,000 字节。文件选择器最多列出 500 份文件。输入路径片段筛选，只剩一个匹配项时可按回车切换勾选。写入范围可限定到 `docs` 一类相对目录。审批时如原文件已变化，请先保存自己的改动，再用新快照重新发起。
 
@@ -196,6 +200,8 @@ The team chooses when and whom to ask. The monitor's **交接** tab follows actu
 | --- | --- |
 | 模型不可用 | 在「模型连接」重新检测，检查路径、认证、能力标签或角色锁定。连续失败会暂时冷却。 |
 | 登录后提示本地目录无法写入或错误 5 | 退出程序，在当前用户的默认目录安装，从开始菜单打开，点击「重新检测」。如果应用数据目录可写，但 Codex 仍受限，可以点「独立登录」。保留原有文件权限和沙箱设置。 |
+| DeepSeek 已保存但不能启动 | 确认启用连接、单价已匹配，并关闭「仅限本地」。在工作台选中所需型号并填写正数预算。若指定模型已移除，请重新选择。 |
+| 显示「预算不足」或 HTTP 402 | 应用预算不足时可提高本轮限额或选低价型号。HTTP 402 来自服务商，请检查[账户余额与计费权限](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes/)。提高应用预算无法给服务商账户充值。 |
 | 安装时提示无法写入 | 核对安装包 SHA-256，确认当前用户有权安装到默认目录。受管理的设备请联系管理员。便携 ZIP 需完整解压到允许执行程序的位置。 |
 | 试运行通过后任务仍失败 | 检查订阅限制、模型可用性、代理与角色能力。试运行只验证一次调用。 |
 | 没有可用路由 | 确认本轮勾选、模型技能、API 预算、调用次数和上下文大小。预算不足以预留完整响应时，本轮不派发。 |

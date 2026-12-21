@@ -1,5 +1,52 @@
 # Windows verification · Windows 实测记录
 
+## 0.8.0 · 一把密钥，多个型号
+
+2026-12-21，Windows x64。使用临时配置、测试密钥和本机回环服务。全程没有调用真实付费 API 或订阅推理。以下分开记录了真实桌面交互、调度行为和测试服务的固定回复。
+
+| 场景 | 实测 |
+| --- | --- |
+| 自动化 | TypeScript 类型检查、格式检查、171 项测试全部通过。13 组原生冒烟检查覆盖加密、共享授权、冲突、文件写入、报告及挂件。 |
+| 预算入口 | 同时启用已有登录状态的 Codex 和一个 DeepSeek 测试连接。0.7.0 的任务页看不到预算输入框，0.8.0 可看到 1 个。先选型号或先填金额均可，留空和 0 都禁止 API 派发。 |
+| 配置与授权 | 批量保存 Flash 和 Pro，复用已保存的测试密钥补加型号。覆盖旧别名去重、不同端点隔离、独立价格和等级、低于 1 美元的小数、自填价与未定价混用、批量失败回滚、只选一个、指定角色和恢复自动路由。 |
+| 任务交付 | 在临时测试副本中用本机固定回复替换网络传输，验证查询型号、填预算、检查预留、负责人 Flash → 开发 Pro → 分析 Flash → 开发 Pro → 审核 Flash。工作进程完成一次问答和审核，审批前项目文件不存在，批准后核对原文。替换传输的代码仅在测试目录运行。 |
+| 调度保护 | 服务测试验证授权不足时 0 次请求、同一密钥认证或余额错误时整组停止重试、单个型号不可用时可选其他已授权型号。并行请求等待预留释放，暂停、暂存和停止不追加派发。 |
+| 跨厂商 | 使用测试凭据校验各自的目标地址和授权头。DeepSeek 两个型号分工，指定 Qwen 独立审核。另测 401 后组内停用，未授权备用厂商时即结束，显式授权后才交给另一厂商。 |
+| 长响应 | 启动两个并行的本机请求，分别等待响应头和响应体 315 秒。暂停期间无提前重试或新派发。恢复后全程完成 40 次请求、8 个文件，峰值并行度 4。 |
+| 工作台与挂件 | 25 个工作流视图、40 个任务视图。22 项任务、66 次本机请求验证翻页、键盘选择和原地预览。挂件核对交接、成员筛选、折叠、缩放和暂停恢复。 |
+| 压力与恢复 | 正式构建连续完成 12 轮、480 次本机调用和 96 个测试文件。暂停暂存后，新工作进程复用 5 个已完成步骤并完成后续 35 次调用。另测 3 次受控中断、2 次确认恢复，没有自行重发。 |
+| 安装与升级 | 验证便携 ZIP、安装程序和独立卸载。0.7.0 → 0.8.0 临时升级保留主题、记忆、模型和待审批提案，未重发或提前写入。 |
+
+标准用户目录安装完成后，19 个程序文件逐个匹配，桌面与开始菜单快捷方式均指向新版。升级前后原有数据库 SHA-256 一致。本机首次直接从开发目录运行安装包退出，使用标准用户临时目录中的同一份已核验安装程序成功，无需更改系统安全设置。
+
+[Windows 操作演示](media/api-routing.mp4) 时长 36.84 秒，展示从选择多个型号到确认授权的真实窗口截图。演示止于确认页。任务中是否用到某个候选取决于实际回复、角色、可用性与剩余预算，费用预留不代表服务商实际扣款。
+
+### Reproduce the Windows checks
+
+Use Node.js 24 and Windows x64. Run from the repository root after `npm ci`. The last command additionally requires the published 0.7.0 installer under `release/v0.7.0/` with its original checksum.
+
+~~~powershell
+npm test
+npm run smoke
+npm run dist
+$env:OMNI_VERIFY_DIR = (Resolve-Path release/win-x64).Path
+npm run verify:budget
+npm run verify:api-flow
+npm run verify:connections
+npm run verify:quick-start
+npm run verify:workflow
+npm run verify:experience -- --long-list
+npm run verify:monitor
+npm run verify:continuity
+npm run verify:restart
+npm run verify:soak -- 12
+npm run verify:soak -- 1 --checkpoint
+npm run verify:soak -- 1 --slow
+npm run verify:install -- --upgrade-0.7.0
+~~~
+
+The budget check uses a fresh profile and never launches a task. The API flow runs a temporary test build with a synthetic credential and an in-process transport that rejects unexpected requests. It tests routing and approval, without validating an external account, response quality or real billing.
+
 ## 0.7.0 · 从新建到交付
 
 2026-12-21 在 Windows x64 原生桌面窗口上验证。真实模型仅使用本机已有的 ChatGPT 订阅登录。界面压力、文件冲突和恢复测试改用隔离的本机回环服务，避免把测试内容发送给外部服务。

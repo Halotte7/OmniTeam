@@ -13,9 +13,17 @@
 
 ![输入低于一美元的自定义价格](media/model-decimal.png)
 
+## 多型号与预算 · Shared limits
+
+- 选择同一服务的多个 HTTP API 型号后，一次保存。每个型号分别匹配单价和能力等级。使用「同密钥添加型号」时，服务商和完整地址必须一致。每条连接有独立的加密记录，修改或删除其中一条不会自动更新其他记录。轮换密钥时请逐条核对。Claude Code 的 API 模式使用独立 CLI 连接。
+- [DeepSeek 官方定价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)将旧的 `deepseek-v4-flash` 和当前 `deepseek-flash` 指向相同服务。应用保留已存的原始 ID，多选时将它们合并为一个选项。Pro 是单独的型号。账号列表由用户主动请求，参见[列出模型](https://api-docs.deepseek.com/zh-cn/api/list-models/)。
+- 任务预算与厂商余额相互独立。空白和零都阻止 API 调度。启动前可调整正数金额，并核对接收共享内容的候选模型。首步预留基于同一份规划请求，后续依据实际派工、上下文和剩余金额重算。预算由全队共享，并行调用会等待其他请求释放临时占用的额度。
+- DeepSeek 输入按未命中缓存估算，缓存命中 Token 另记。兼容旧格式的回执可使用 `prompt_cache_hit_tokens`。结构化任务指定 [JSON 输出](https://api-docs.deepseek.com/zh-cn/guides/json_mode/)，仍需通过协议、路径和权限校验。厂商未返回实际美元账单时，费用仍按估算显示。
+- A single saved credential can cover several models at exactly one HTTP destination. Each profile keeps its own price and tier. Replacing a key on one profile leaves the other encrypted copies unchanged. For a key rotation, update each copy. An HTTP 401 or 402 can disable siblings sharing that stored credential for the rest of the run. A missing or restricted model may still fall back to an authorized sibling.
+
 ## 价格来源 · Sources
 
-[内置快照](../src/core/catalog.ts)在 2026-12-21 核对了 8 家的 71 个不同型号。Claude Code 的独立 API 模式复用 Claude 目录，订阅模式独立处理。这里只列常用的文本请求。可用性、促销、缓存、地域、推理和额外工具费用都可能变化。
+[内置快照](../src/core/catalog.ts)在 2026-12-21 核对了 8 家的 71 个模型 ID（含兼容旧名）。Claude Code 的独立 API 模式复用 Claude 目录，订阅模式独立处理。这里只列常用的文本请求。可用性、促销、缓存、地域、推理和额外工具费用都可能变化。
 
 | 服务 / Provider | 数量 | 数据口径 / Reference |
 | --- | ---: | --- |
@@ -24,7 +32,7 @@
 | Qwen | 11 | [中国内地标准价格](https://help.aliyun.com/zh/model-studio/model-pricing)，不同思考模式取较高档估算 |
 | GLM | 10 | [智谱价格](https://docs.bigmodel.cn/cn/guide/start/pricing) |
 | Gemini | 5 | [Paid text pricing](https://ai.google.dev/gemini-api/docs/pricing) |
-| DeepSeek | 3 | [高峰时段、未命中缓存](https://api-docs.deepseek.com/quick_start/pricing/) |
+| DeepSeek | 3 个 ID，2 个型号 | [高峰时段、未命中缓存](https://api-docs.deepseek.com/quick_start/pricing/) |
 | MiniMax | 3 | [中国区价格](https://platform.minimax.cn/docs/pricing/overview) |
 | Kimi | 3 | [Models.dev](https://github.com/anomalyco/models.dev) 的 `moonshotai-cn` 社区参考值。请结合 [Kimi 的价格页](https://platform.kimi.com/docs/pricing/chat) 核对，未标成厂商官方价 |
 
