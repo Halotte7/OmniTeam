@@ -1,5 +1,6 @@
 import {
   services,
+  hasRates,
   type Profile,
   type Role,
   type Stats,
@@ -52,15 +53,11 @@ export function complexity(text: string): Level {
     : 1
 }
 export function estimate(p: Profile, usage: Usage) {
-  if (
-    services[p.provider][1] !== 'api' ||
-    !p.input ||
-    !p.output ||
-    usage.input == null ||
-    usage.output == null
-  )
+  if (services[p.provider][1] !== 'api' || !hasRates(p) || usage.input == null || usage.output == null)
     return undefined
-  return (usage.input * p.input + usage.output * p.output) / 1e6
+  const tokens = usage.input
+  const band = p.pricing?.bands?.findLast((b) => tokens >= b.from)
+  return (tokens * (band?.input ?? p.input!) + usage.output * (band?.output ?? p.output!)) / 1e6
 }
 export function reservation(p: Profile, text: string) {
   if (services[p.provider][1] !== 'api') return 0
@@ -85,7 +82,8 @@ export function choose(
       s.blockedUntil > now ||
       !p.skills.includes(role.skill) ||
       (role.pin && p.id !== role.pin) ||
-      reserve > free + 1e-9 ||
+      (free <= 0 && services[p.provider][1] === 'api') ||
+      reserve > free + 1e-12 ||
       !Number.isFinite(reserve)
     )
       return []
