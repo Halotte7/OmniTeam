@@ -195,6 +195,12 @@ export function notesFor(p: Project, spec: MemorySelection) {
   }
   return entries.filter((n) => (spec.memoryIds ? spec.memoryIds.includes(n.id) : !n.manual))
 }
+export const projectName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(50)
+  .regex(/^[\p{L}\p{N}_ -]+$/u)
 export const requestSchema = z.object({
   goal: z.string().trim().min(1).max(6000),
   mode: z.enum(['guided', 'auto']),
@@ -484,7 +490,13 @@ export function previousModels(run: Run) {
     run.authorizedModels ?? [...new Set(run.events.flatMap((e) => (e.charge ? [e.charge.modelId] : [])))]
   )
 }
-export type TaskSummary = Pick<Run, 'id' | 'created' | 'stage'> & { spec: Pick<RequestSpec, 'goal'> }
+export type TaskSummary = Pick<Run, 'id' | 'created' | 'stage'> & {
+  spec: Pick<RequestSpec, 'goal'>
+  files: number
+  pending: boolean
+  match?: { inResult: boolean; before: string; text: string; after: string }
+}
+export type TaskPreview = Pick<Run, 'id' | 'stage' | 'result'> & { goal: string }
 export type BacklogItem = Pick<Run, 'id' | 'projectId' | 'stage' | 'calls'> & {
   at: number
   goal: string
