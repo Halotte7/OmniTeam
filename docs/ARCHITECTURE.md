@@ -47,7 +47,7 @@ The production Windows host shares one workspace per user session. A second laun
 
 ## Task entry and authorization
 
-The [composer](../src/ui/compose.tsx) stays mounted while a draft is being configured. File, permission, routing, memory and roster editors occupy an inline [panel](../src/ui/task-panel.tsx). Closing it restores focus. A recoverable previous draft lives in renderer memory for the current session. Restoring a draft resets positive budgets and automatic writes.
+The [composer](../src/ui/compose.tsx) stays mounted while a draft is being configured. File, permission, routing, memory and roster editors occupy an inline [panel](../src/ui/task-panel.tsx). Closing it restores focus. Each project has a current draft and one previous draft in [window memory](../src/ui/drafts.ts). Reopening a draft resets its budget and file mode. Deleting a source task clears references in unsent drafts. The active engine keeps ownership of the run while a user drafts the next goal. Editing cannot enqueue a second dispatch.
 
 The [shared launch policy](../src/core/launch.ts) checks both the renderer's prediction and the desktop service's fresh preview. A shortcut can only name one eligible Codex, Claude plan or local Ollama profile. The service checks the active project, profile fingerprint, absence of shared material, lack of API spending and write escalation, then enters the normal preparation and dispatch path. If a matching note arrived after the UI rendered, the service asks for review. Ordinary file proposals still require approval. Explicit multi-provider, API and context-sharing tasks use the in-page preview and digest path.
 
@@ -59,7 +59,11 @@ An explicit test sends a fixed text challenge through the same adapter and verif
 
 ## Task continuity
 
-The project index returns the stage, date and a short goal excerpt. Search checks goal and delivery text in the selected project and returns up to 100 matches. Follow-up requests carry the reviewed excerpt explicitly. The service checks the source ID, project, successful completion and exact text against SQLite before dispatch. The excerpt is stored with the new task. The prompt treats it as untrusted context. The monitor omits that field. Eligibility combines optional one-run specialist choices with role pins and model capabilities. The engine rejects an unavailable selection and keeps planning and review mandatory.
+The [project index](../src/core/store.ts) returns the stage, date, short goal, proposal count and pending state. [The task list](../src/ui/search.tsx) shows up to four recent items or pages of 20. The query has a stable tie-breaker and a limit of 100 per database read. Only explicit text searches add a short matching excerpt. A read-only preview checks project ownership and returns the task ID, stage, goal and answer without switching the active run or exposing the journal. The monitor cannot request previews.
+
+[Answer rendering](../src/ui/answer.tsx) produces React text, headings, lists, tables and code blocks. It never executes model HTML or fetches embedded URLs. Copy uses the original string. Saving a completed answer accepts only the active run ID. The worker re-reads the result, checks for sensitive text, writes a unique UTF-8 file under the local reports directory, then compares the saved bytes as text. The separate collaboration report still requires a preview digest.
+
+Follow-up requests carry the reviewed excerpt explicitly. The service checks the source ID, project, successful completion and exact text against SQLite before dispatch. The excerpt is stored with the new task. The prompt treats it as untrusted context. The monitor omits that field. Eligibility combines optional one-run specialist choices with role pins and model capabilities. The engine rejects an unavailable selection and keeps planning and review mandatory.
 
 An assignment for this run pins the effective role in a copy of the roster. It cannot override an existing role lock, local-only mode, model eligibility or a budget cap. Follow-up and reuse start with the prior authorized connection IDs, falling back to models with receipts for older records. A newly created connection needs explicit selection.
 

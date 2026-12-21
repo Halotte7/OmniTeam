@@ -7,22 +7,22 @@
 推荐使用更新后的 Windows 11 x64，已验证环境为 Windows 11。安装程序允许 Windows 10 及以上版本。应用依赖当前用户可用的 [.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework) 和 [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如希望保存 Git 历史，请安装 [Git for Windows](https://git-scm.com/download/win)。没有 Git 时，每份稿件保存在独立目录。
 
 1. 从 [GitHub Releases](https://github.com/Halotte7/OmniTeam/releases) 获取一个 Windows 构建和 `SHA256SUMS.txt`。预览版未签名。使用 PowerShell 核对文件，结果应与同版本清单一致。若不一致请不要运行。
-2. 运行 `OmniTeam-0.6.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.6.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
+2. 运行 `OmniTeam-0.7.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.7.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
 3. 选中桌面快捷方式选项，也可以从开始菜单打开。双击 `OmniTeam.exe` 即可，应用已带 Node.js 运行时。请保留同目录的 `runtime`、`ui`、`worker.cjs` 等文件。
 4. 首次进入时打开「模型连接」。只配置你愿意分享内容的服务。不需要账户的本地方案见下文。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.6.0-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.6.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.7.0-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.7.0-Windows-x64.zip
 ```
 
 The installer and ZIP share the same per-user data. The portable ZIP refers to the program files. It still saves data under Local AppData. The installer supports `/STANDALONE=1` to skip the uninstall registry entry and shortcuts, while retaining an uninstaller inside the chosen folder. This mode has been tested in an isolated directory. The standard per-user installer was also tested with its Start menu and optional desktop shortcuts. Both launch the native EXE directly.
 
-### 从 0.2 至 0.5 升级
+### 从 0.2 至 0.6 升级
 
 先完成或停止正在运行的任务，备份重要项目，关闭主窗口，再运行新版安装包，沿用原安装位置。应用数据独立保存在 `%LOCALAPPDATA%\OmniTeam\data`。已验证旧版待审批任务能保留，升级不会代你同意写入。没有写后核对时间的旧记录可以打开「交付结果 → 核对现状」检查当前内容。0.3 及更早版本的任务没有保存分步记录，无法从断点继续。0.4 的已保存进度沿用原问答协议和授权，升级不会自动给旧任务增加协商轮次。
 
-0.6 保留已有模型的填写值。旧版如果曾把小数录成整数，请在「模型连接」检查显示的输入价和输出价。点「核对价格 → 应用目录价」，核实后保存。使用折扣套餐的用户可直接保留自定义报价。
+新版保留已有模型的填写值。旧版如果曾把小数录成整数，请在「模型连接」检查显示的输入价和输出价。点「核对价格 → 应用目录价」，核实后保存。使用折扣套餐的用户可直接保留自定义报价。
 
 Open the new installer with the old workspace closed. Keep the same install directory. A second launch restores the existing window. If you close it during a task, the Windows host asks whether to stop and quit. Choose **否** to minimize and keep working, or **取消** to stay in the workspace.
 
@@ -85,7 +85,7 @@ This example is a compact test model. Use a model with sufficient context and in
 2. 已选定厂商时，可先粘贴密钥，点「读取账号模型」优先显示账号返回的型号。账号返回的型号带有标记。厂商可能不给予读取权限，也可能返回无法用于当前协议的条目。查询不会发起推理。已录入密钥时，搜索局限在当前服务商。
 3. 查看自动匹配的单价、来源和日期。如有私有报价，点「修改」，按美元 / 百万 Token 输入两项正数，允许 `0.035` 和 `.0095`。无法确定价格时可以先保存，连接会暂停参与调度。详见[价格目录和计费边界](PRICING.md)。
 4. 同一厂商和完全相同的接口可以选择复用已加密的密钥。更换服务商或自定义地址会清空输入。自己的 API Key 不会传给公共目录。保存后显示的本机密钥状态不能证明推理权限。
-5. 在工作台选择正数预算。只有 API 连接时，预算快捷键会直接显示在目标下方。混合连接时，点模型菜单或「运行限制」，选择预算并核对实际候选模型。
+5. 在工作台选择正数预算。只有 API 连接时，预算快捷键会直接显示在目标下方。混合连接时，点模型菜单或「运行设置」，选择预算并核对实际候选模型。
 
 Search for a provider or model before entering a key. Use **读取账号模型** only when you want an authenticated list from the chosen provider. The [pricing guide](PRICING.md) explains reference rates, offline use and what counts towards the API budget.
 
@@ -106,11 +106,13 @@ The fixed endpoints are listed in [the provider registry](../src/shared.ts). Som
 
 ## 第一个任务 · First task
 
-在项目菜单新建空目录，点「并行创作」。示例请求分别生成图书馆欢迎语和开放时间，便于独立核对两份稿件。若只想为当前任务指定审核模型，在「本轮团队 → 本轮模型分工」选择 Reviewer 的模型。若希望长期锁定，请使用「团队角色 → Reviewer」。工作角色、负责人和审核员均须存在匹配模型。
+按 `Ctrl + N`，在输入框里写下目标，例如“为图书馆写一句欢迎词，另写一段周一至周五 9 时至 17 时的开放时间说明。分别交付 welcome.txt 和 hours.txt。”保留「半自主」，先核对两份提案再批准。
 
-「共享文件」只接受已选的 UTF-8 文本。最多 30 个文件，总计 26,000 个字符，单个文件不超过 80,000 字节。文件选择器最多列出 500 份文件。写入范围可限定到 `docs` 一类相对目录。审批时如原文件已变化，请先保存自己的改动，再用新快照重新发起。
+若只想为当前任务指定审核模型，在「自动组队 → 本轮模型分工」选择 Reviewer 的模型。若希望长期锁定，请使用「团队角色 → Reviewer」。工作角色、负责人和审核员均须存在匹配模型。
 
-目标下方的「共享文件」「半自主」「本轮团队」和运行限制均在当前页展开，按 Esc 收起。选择「只读」即可限制为答复。任务目标为空时按钮不可用。
+「共享文件」只接受已选的 UTF-8 文本。最多 30 个文件，总计 26,000 个字符，单个文件不超过 80,000 字节。文件选择器最多列出 500 份文件。输入路径片段筛选，只剩一个匹配项时可按回车切换勾选。写入范围可限定到 `docs` 一类相对目录。审批时如原文件已变化，请先保存自己的改动，再用新快照重新发起。
+
+目标下方的「共享文件」「半自主」「自动组队」和「运行设置」均在当前页展开，按 Esc 收起。选择「只读」即可限制为答复。任务目标为空时按钮不可用。
 
 - 按钮显示「启动团队」时，点击后立即执行。快捷启动限单个 Codex、Claude 官方套餐或本地 Ollama 连接，无选中文件、已匹配记忆、上轮引用、API 预算、自动写入或跨服务商独立审核。订阅会消耗额度。需要预览时点下方的盾牌。
 - 按钮显示「核对并启动」时，先在同一页检查接收方和权限。展开「预览共享内容」核对将发送的文本，点击「确认并运行」才会派发。共享内容已变化时请核对并重新预览。运行中的团队使用同一份输入副本。
@@ -121,10 +123,16 @@ Open the floating monitor with **悬浮挂件**. Drag its title area, resize wit
 
 ## 团队、搜索与继续工作
 
-- 点击「本轮团队」可以限定候选成员，负责人和审核员始终保留。在「任务分工」点击「查看交接」，只看这项工作的消息和用量回执。
-- `Ctrl + N` 新建任务，`Ctrl + Enter` 执行当前主按钮（直接启动或展开核对区），`Ctrl + K` 搜索当前项目的目标或交付结果。按状态筛选，最多显示最近的 100 条匹配项。导航栏底部可切换浅色和深色外观。 切换到连接页不会丢失目标。误点「新任务」可恢复当前会话内的上一份草稿。预算清零，自动写入恢复为半自主。
+- 点击「自动组队」可以限定候选成员，负责人和审核员始终保留。在「任务分工」点击「查看交接」，只看这项工作的消息和用量回执。
+- `Ctrl + N` 新建任务，`Ctrl + Enter` 执行当前主按钮。运行时也能先写下一项，编辑区上方可返回查看进度。草稿不会自动派发。
+- `Ctrl + K` 打开本项目的任务列表，搜索目标或交付结果并按状态筛选。每页 20 条。用上下键和回车选择，点眼睛原地预览。Esc 依次收起预览、清除筛选、返回。忙碌时查看其他任务会进入只读预览。「待办任务」可查找所有项目的审批和断点。
+- 每个项目在当前窗口内可保留一份草稿及上一份备份。切换到设置页仍会保留输入。误点「新任务」时，可在空白编辑区恢复上一份草稿。重新打开草稿需重新设置 API 预算和自动写入权限。窗口退出后草稿清空，跨天运行请使用「暂存」。
+- 在文本输入框外按 `Ctrl + B` 折叠或展开侧栏。窄窗口通过左上角菜单导航，侧栏底部可以切换深浅色。
+- 运行页面上方显示当前阶段。点「团队」可查看或收起成员与用量。完成后优先打开「交付结果」，可切换阅读视图与原文，复制全部结果或单段代码。
 - 从已完成任务点「继续协作」，可预览或移除上次交付的前 5,000 个字符。初始设置为只读、零 API 预算、不共享项目记忆或文件。保留「仅限本地」的选择。新的运行会保存引用文字，即使之后删除来源任务，该引用也会保留。
-- 「复用任务」保留原目标和文件选择供重新检查，重置为半自主、零 API 预算并移除旧引用。
+- 已完成任务的「… → 复用任务」保留原目标和文件选择供重新检查，重置为半自主、零 API 预算并移除旧引用。
+
+Use `Ctrl + N` to start a task and `Ctrl + K` to search goals and deliveries. Preview a result without leaving the active job. The current window holds a draft and a previous draft per project. Closing the app discards unsent drafts. **保存结果** saves the completed answer to the local reports folder.
 
 复用和继续协作默认只勾选上一轮的候选连接，旧记录按已返回的回执恢复。新添加的模型要在确认页显式勾选。如果连接现在不可用，重新选择后再运行。
 
@@ -132,7 +140,7 @@ Open the floating monitor with **悬浮挂件**. Drag its title area, resize wit
 
 新任务保留「自动组队」即可。输入要达成的结果、可用证据和验收方式，无需在任务中填写成员名。负责人分配任务，成员根据未解决的问题选择同事。对方也可以先向第三人核实，再回答原问题。证据足够时不会强制发起问答。
 
-「本轮团队 → 自主协商」默认每个子任务和每次审核修订最多 3 轮，可关闭或设为 1 至 4 轮。单个子任务、一次问答、一次独立审核加上规划至少需要 5 次调用。每增加一轮问答需要再留 2 次，重试也占用调用次数。上限不够时优先保留交付和审核。若可选的咨询失败，交接记录会标明“未答复”，提问者可重新选择。指定问答与独立审核仍需要有效回复。
+「自动组队 → 自主协商」默认每个子任务和每次审核修订最多 3 轮，可关闭或设为 1 至 4 轮。单个子任务、一次问答、一次独立审核加上规划至少需要 5 次调用。每增加一轮问答需要再留 2 次，重试也占用调用次数。上限不够时优先保留交付和审核。若可选的咨询失败，交接记录会标明“未答复”，提问者可重新选择。指定问答与独立审核仍需要有效回复。
 
 对于“只交付一个文本文件 greeting.txt。”这样的明确目标，授权页会显示「本机核验」。模型只在摘要里提及文件名、内容全为空白或多交文件时，会被退回。写明“写一份不超过 100 字的公示，只交付 meter.txt。”时还会显示长度上限，按 Unicode 码点计数，忽略空白，标点和数字计入长度。草稿超限会交还负责人修订，修订后仍需独立审核。本机与审核员各最多要求两次修订，合计最多三次，仍受原调用次数和 API 预算限制。如果没有看到长度上限（例如限制只针对某段、涉及多个文件或指定了子目录），请在审批时自行核实字数。
 
@@ -143,8 +151,8 @@ Open the floating monitor with **悬浮挂件**. Drag its title area, resize wit
 - 点成员查看真实往来。「消息」按最新在前排列。点一条消息在主窗定位原文，点引用回到所答的问题。点模型名查看调用回执。
 - 拖动标题栏移动，用加减按钮缩放。折叠后仍可暂停、恢复、暂存和终止。点眼睛隐藏任务与消息正文，成员名、模型和统计仍可见。
 - 暂停阻止继续派发，已发出的请求仍可能产生用量。紧急停止会取消在途请求，阻止写入项目。
-- 从「本轮团队 → 指定范围」选择至少两人。开启「每位选中成员都要有任务」后，负责人漏派会被拦截。「指定一次成员问答」同时启用全员参与。选择提问人和答复人后，前者会在首个子任务中提问，再用后者的回复起草。默认模式允许成员在需要时自行提问。
-- 全员参与最多选 6 位工作成员。两人加规划、问答和审核至少需要 6 次调用。建议为重试、冲突和修订预留余量。调用上限为 40 次，每次请求可在「运行限制」选择 4、10 或 20 分钟超时。
+- 从「自动组队 → 指定范围」选择至少两人。开启「每位选中成员都要有任务」后，负责人漏派会被拦截。「指定一次成员问答」同时启用全员参与。选择提问人和答复人后，前者会在首个子任务中提问，再用后者的回复起草。默认模式允许成员在需要时自行提问。
+- 全员参与最多选 6 位工作成员。两人加规划、问答和审核至少需要 6 次调用。建议为重试、冲突和修订预留余量。调用上限为 40 次，每次请求可在「运行设置」选择 4、10 或 20 分钟超时。
 
 ### 项目记忆的范围
 
@@ -169,7 +177,7 @@ The team chooses when and whom to ask. The monitor's **交接** tab follows actu
 ### 混合团队示例
 
 1. 在「模型连接」添加已安装的 Ollama 模型，同时保留能检测到 ChatGPT 的 Codex 连接。让这两条连接具备对应角色需要的能力。
-2. 新建任务，点击「本轮团队 → 指定范围」，只保留 Developer。在「本轮模型分工」将 Team Leader 和 Developer 指派给 Ollama，将 Reviewer 指派给 Codex。勾选「跨服务商独立审核」后，应用会说明保留给审核的连接组。指定模型不可用时，相应角色不会交由其他连接处理。
+2. 新建任务，点击「自动组队 → 指定范围」，只保留 Developer。在「本轮模型分工」将 Team Leader 和 Developer 指派给 Ollama，将 Reviewer 指派给 Codex。勾选「跨服务商独立审核」后，应用会说明保留给审核的连接组。指定模型不可用时，相应角色不会交由其他连接处理。
 3. 给出一个文本目标，在授权页核对三名成员和两条连接。此组合会把相关项目内容和本地草稿交给外部审核，只有允许外发的项目才适用。需要完全本地处理时请移除外部指派，勾选「仅限本地」。
 4. 在「用量」展开任一行查看渠道、时间、路由和回执。并行时长只计算有起止记录的重叠区间。订阅用量与 API 费用分开显示。
 
@@ -177,8 +185,9 @@ The team chooses when and whom to ask. The monitor's **交接** tab follows actu
 
 ### 核对与导出
 
-- 等待审批时，检查「文件变更」中每一项。出现同名冲突或原文件已变化时，先保存外部编辑，再用当前文件重新发起。审批不会强制覆盖这些变化。
+- 等待审批时，检查「文件变更」中每一项。多份文件可按路径跳转，展开或收起全部差异。拒绝前可点「继续核对」返回。出现同名冲突或原文件已变化时，先保存外部编辑，再用当前文件重新发起。审批不会强制覆盖这些变化。
 - 写入后，应用会回读文件并核对。点「核对现状」可以重新比对，操作本身不写入任何项目文件。
+- 「保存结果」只保存已完成任务的原始答复，保存后可打开所在目录。应用会再次检查敏感内容，在本地报告目录创建独立的 UTF-8 文本文件并回读验证。删除任务不会移除已经保存的结果。
 - 任务停止运行后点击「导出报告」。默认只含协作统计和调用明细。可选任务目标、审核答复、成员交接、文件名和模型名称。请检查预览再分享。保存的 UTF-8 文本位于 `%LOCALAPPDATA%\OmniTeam\data\reports`，删除任务不会移除报告。报告中写入时的结论不能代替重新核对。
 
 ## Troubleshooting

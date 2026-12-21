@@ -1,12 +1,55 @@
 # Windows verification · Windows 实测记录
 
+## 0.7.0 · 从新建到交付
+
+2026-12-21 在 Windows x64 原生桌面窗口上验证。真实模型仅使用本机已有的 ChatGPT 订阅登录。界面压力、文件冲突和恢复测试改用隔离的本机回环服务，避免把测试内容发送给外部服务。
+
+| 场景 | 结果 |
+| --- | --- |
+| 官方 Codex CLI | 为 8 组、每组 7 人的只读问题自动组队。负责人、分析员、审核员各调用一次，交付 `56`。没有调用付费 API 或写入项目。保存的答复与原文相同，能按 `56` 找回、预览，再起草下一轮。写草稿没有继续派发。[演示](media/quick-start.mp4) · [该次回执](media/quick-receipts.json) |
+| 创建和跟进 | 两个隔离项目在同一窗口分别保存草稿。测试切换、恢复、清除付费和自动写入授权、运行时起草、回到当前任务及原地预览。跨项目读取被拒绝。 |
+| 任务列表 | 22 项任务使用 66 次本机回环调用。验证 20 条一页、上下键、快速输入后回车、状态筛选、目标和结果摘要、清除筛选、返回列表。键盘选中末项时，320 和 1280 像素窗口都能看到搜索栏和目标行。 |
+| 查看与完成 | 40 个界面检查覆盖深浅主题、草稿、交接、审批和结果。代码及表格按文本安全渲染，外部图片与链接未加载。用测试剪贴板核对整段答复和单段代码。审批前文件未落地，批准后两份文件内容逐字节一致，另外验证了取消及拒绝。 |
+| 原生界面回归 | 19 个布局检查含窄窗、200% 缩放、从右至左布局和长文本。另测 25 个工作流视图、三种初始登录状态、模型编辑、挂件跳转、折叠、缩放、暂停和停止。 |
+| 可靠性 | 3 次受控进程中断，2 次确认恢复，无自动重发。8 轮压力测试完成 320 次回环调用，峰值 4 路，64 份测试文件。进程重开后，核对了 3 组嵌套问答、记忆快照和续跑授权。 |
+| 安装 | 用临时目录检查便携 ZIP 和安装程序。0.6.0 升级保留模型、主题、记忆和待审批提案。升级没有写项目文件，确认后验证文件原文。单独卸载测试副本。 |
+
+安装前的候选构建和安装后的正式目录各验证一次，合计 6 次订阅调用。上方演示和匿名回执取自后一次，3 次调用合计 40,763 个输入和 140 个输出 Token。34 秒演示使用真实界面截图压缩等待时间。升级后逐个核对了 19 个安装文件、桌面与开始菜单快捷方式，安装前后原有数据库文件的 SHA-256 一致。
+
+### Reproduce the workspace checks
+
+Use Node.js 24 on Windows x64. After `npm ci`, run these commands from the repository root. The native checks use temporary profiles. The upgrade check needs the verified 0.6.0 installer under `release/v0.6.0/`.
+
+~~~powershell
+npm run check
+npm test
+npm run smoke
+npm run verify:experience -- --long-list
+npm run verify:workflow
+npm run verify:connections
+npm run verify:quick-start
+node scripts/layout.mjs
+npm run verify:monitor
+npm run verify:continuity
+npm run verify:restart
+npm run verify:soak -- 8
+npm run dist
+npm run verify:install -- --upgrade-0.6.0
+~~~
+
+For a separate test in the current user's Programs folder, run `node scripts/verify-install.mjs --user-location --upgrade-0.6.0` with a Node installation that can create a temporary user application directory. The test uses a disposable standalone installation and preserves the registered app. If the npm runtime lacks that access, the command above tests the same upgrade under the checkout.
+
+To exercise a release build, set `OMNI_VERIFY_DIR` to its installation directory. Run `node scripts/first-run.mjs` with the CLI installed to check sign-in guidance in three temporary CLI homes. For an optional live run with an existing ChatGPT login, use `node scripts/quick-start.mjs --confirm-subscription --receipt --capture`. This consumes subscription usage. Review the resulting test screenshots before making a demo with `node scripts/setup-tour.mjs <capture-directory>` and FFmpeg. The walkthrough uses native screenshots with waiting time compressed.
+
+The release has no publisher signature. Provider pricing, actual paid inference, cold sign-in with a new account and cross-platform packaging were outside this UX check.
+
 ## 0.6.0 · 模型搜索与直接启动
 
 在 Windows x64 上使用隔离项目和 0.6.0 发布构建验收。下方数量是 2026-12-21 当次观察，目录条数会变化。
 
 | 用例 | 实际结果 |
 | --- | --- |
-| 原生 EXE 和本机 ChatGPT 登录 | 在空白项目里让团队计算 8 组、每组 7 人。选择「只读」，点击一次启动，直接进入规划。负责人自行分配给 Analyst，Reviewer 复核后交付 `56`。3 次成功的订阅调用，40,771 个输入和 141 个输出 Token，未使用付费 API，未改动项目文件。[回执](media/quick-receipts.json) · [结果](media/quick-result.png) |
+| 原生 EXE 和本机 ChatGPT 登录 | 在空白项目里让团队计算 8 组、每组 7 人。选择「只读」，点击一次启动，直接进入规划。负责人自行分配给 Analyst，Reviewer 复核后交付 `56`。3 次成功的订阅调用，40,771 个输入和 141 个输出 Token，未使用付费 API，未改动项目文件。[回执](https://github.com/Halotte7/OmniTeam/blob/v0.6.0/docs/media/quick-receipts.json) · [结果](https://github.com/Halotte7/OmniTeam/blob/v0.6.0/docs/media/quick-result.png) |
 | 公开目录 | 原生窗口从 OpenRouter 获得 427 条可用文本报价，从 Models.dev 获得 59 条 Qwen 报价。测试不发送账号密钥。该结果不能证明厂商账号权限。 |
 | 模型编辑 | 搜「通义千问」和 `deep seek`，键盘选择后服务商随之变化。核对自动填入、替换和恢复价格。逐字符输入 `0.035` 和 `.0095`，保存后重开值相同。拒绝不完整或非正数报价，旧报价在取消编辑后保留。 |
 | 密钥、计价和任务授权 | 合成密钥仅在同一服务商和目标复用，跨厂商操作被拒绝。未定价的连接无法参与。API 预算 `0.035` 进入内联核对，取消后没有派发。四个订阅通道和本地表单不展示单价框。 |
@@ -14,11 +57,11 @@
 | 中断和压力测试 | 受控回环服务。3 次进程中断、2 次确认恢复，无自动重发。15 轮共 600 次调用，峰值 4 路，120 个测试文件。另一次 40 调用测试在第 5 条回复后暂存并恢复。两条慢请求各等待 315 秒，暂停时没有额外派发或提前重试。 |
 | 安装与迁移 | 便携版解压启动。独立目录安装 0.5.0，创建模型、笔记和一项待审批交付，覆盖升级到 0.6.0。确认前项目目录保持为空，确认后逐字节匹配输出。测试安装卸载完成，保留原系统记录。 |
 
-[35 秒演示](media/quick-start.mp4)使用原生窗口实测截图，等待时间已压缩。修改低价是输入演示，没有保存或调用该 API。真实推理使用官方 Codex CLI 和 ChatGPT 订阅。三名角色分别请求同一连接，并未验证不同厂商的真实账号。订阅 Token 不代表剩余额度，目录参考价也不代表实际账单。
+[35 秒演示](https://github.com/Halotte7/OmniTeam/blob/v0.6.0/docs/media/quick-start.mp4)使用原生窗口实测截图，等待时间已压缩。修改低价是输入演示，没有保存或调用该 API。真实推理使用官方 Codex CLI 和 ChatGPT 订阅。三名角色分别请求同一连接，并未验证不同厂商的真实账号。订阅 Token 不代表剩余额度，目录参考价也不代表实际账单。
 
 ### Reproduction
 
-The [walkthrough](media/quick-start.mp4) uses captured Windows screens with compressed waits and optional English subtitles. Its three calls used one real Codex subscription connection. The separate listing, failure and stress fixtures do not use a paid account. The routing and permission tests exercise the bundled worker. The unit suite passed 153 tests.
+The [walkthrough](https://github.com/Halotte7/OmniTeam/blob/v0.6.0/docs/media/quick-start.mp4) uses captured Windows screens with compressed waits and optional English subtitles. Its three calls used one real Codex subscription connection. The separate listing, failure and stress fixtures do not use a paid account. The routing and permission tests exercise the bundled worker. The unit suite passed 153 tests.
 
 ~~~powershell
 npm run check
