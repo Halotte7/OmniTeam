@@ -2,36 +2,52 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [看 0.6 上手演示](docs/media/quick-start.mp4) · [多轮协商实录](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
+[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [看 0.7 上手演示](docs/media/quick-start.mp4) · [多轮协商实录](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
 
 给出目标，选定团队能读取的文件和能使用的模型，OmniTeam 就会在桌面上组织一次协作。负责人拆解任务，成员并行起草、交换结果，审核员检查合并稿。你可以跟踪每次交接，在文件进入项目之前逐行核对差异。
 
-![Windows 实测，工作台和悬浮挂件显示同一次运行的成员与交接记录](docs/media/coordination.png)
+![OmniTeam 0.7 实测，在工作台直接写目标和调整文件权限](docs/media/quick-workspace.png)
 
 ## 第一次使用
 
-1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.6.0/OmniTeam-0.6.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.6.0/OmniTeam-0.6.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.7.0/OmniTeam-0.7.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.7.0/OmniTeam-0.7.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 2. **ChatGPT 订阅**可直接复用本机 [Codex 官方登录](https://developers.openai.com/codex/auth/)。在空白项目里写下目标，例如“请为图书馆写一句欢迎词”。只用一个已登录的 Codex、没有共享内容时，点「启动团队」即可。订阅会消耗套餐用量，页面不要求输入单价或 API 预算。
 3. **使用 API** 时，点「模型连接 → 添加模型」，直接搜 `DeepSeek`、`通义千问` 或 `4o mini`。选中型号后核对服务商和自动匹配的价格，再输入密钥。本轮选好预算后再确认执行。也可选择「本地」，自动查找已安装的 Ollama 模型。
 4. 选择「共享文件」或「半自主」，直接在任务下方调整。共享文件、记忆、多个候选模型或付费 API 都会展开核对区。打开「悬浮挂件」查看分工，在「文件变更」核对完整提案并批准或拒绝。
 
 **双击即可启动**。安装包内置运行时，已登录 ChatGPT 的官方 Codex CLI 会被自动识别。首次使用可在「模型连接」里完成登录，再选择「试运行」发起一次真实订阅验证。点击「查询额度」可查看官方返回的用量窗口。如果 Codex 登录目录受限，先使用默认安装位置。仍受限时可选择独立登录。[查看常见问题](docs/INSTALL.md#troubleshooting)
 
-## 从模型搜索到启动任务
+## 创建、跟进和完成任务
 
-![在 Windows 上选择 DeepSeek 后自动填入输入和输出价格](docs/media/model-pricing.png)
+| 你想做什么 | 操作 |
+| --- | --- |
+| 开始一个任务 | `Ctrl + N` 新建，写下目标后按 `Ctrl + Enter`。按钮显示「核对并启动」时，先在原页核对共享内容和权限。 |
+| 看团队在做什么 | 依次查看规划、协作、审核和交付。点成员筛选交接记录，在「任务分工」里查看上下游依赖和回执。 |
+| 找回以前的答案 | `Ctrl + K` 打开当前项目的任务列表，搜索目标或结果，按状态筛选。点眼睛原地预览，按方向键和回车打开。 |
+| 处理文件 | 「待办任务」汇总各项目的断点和审批。核对每个文件的差异，确认后才写入。拒绝前也能返回继续检查。 |
+| 使用交付结果 | 复制原文或单段代码，点「保存结果」导出 UTF-8 文本。点「继续协作」引用上轮结果，下一步默认只读。 |
 
-[价格来源与边界](docs/PRICING.md) · [小数输入](docs/media/model-decimal.png) · [任务工作台](docs/media/quick-workspace.png) · [订阅实测结果](docs/media/quick-result.png)
+![从交付内容搜索并在任务列表里预览答案](docs/media/quick-preview.png)
+
+[真实交接](docs/media/quick-handoff.png) · [订阅结果](docs/media/quick-result.png) · [调用回执](docs/media/quick-receipts.json)
+
+## 模型和价格
+
+[选中型号自动填价](docs/media/model-pricing.png) · [价格来源与边界](docs/PRICING.md) · [小数输入](docs/media/model-decimal.png)
 
 内置 8 家服务的 71 个型号。联网目录可补充缺价的型号，无法核对的连接可以先保存，暂不分配任务。使用自定义报价时可以直接输入 `0.035`。旧版价格保留，可从「核对价格」比较并采用目录价。
 
 ## 给出目标之后，团队怎么协作？
 
-在新项目里选「核对争议」，保留「自动组队」。原始电表是 1875 Wh，旧汇总误写成 1875 kWh，草稿又先舍入再计费。交付一份不超过 100 字的 `meter.txt` 公示，授权页会显示「本机核验」。单价为每千瓦时 1.20 元，按未舍入的电量计费，正确结果应为展示 **1.88 kWh**、收费 **2.25 元**。证据充分时可以直接交付，存在分歧时再协商。
+可以把下面这段目标直接粘贴到工作台，保留「自动组队」。
 
-| 0.6 版 | 你能看到和控制的内容 |
+> 原始电表记录为 1,875 Wh，旧汇总误写为 1,875 kWh。单价每千瓦时 1.20 元。请先按原始电量计费，再将展示电量保留两位小数，交付一份不超过 100 字的 `meter.txt` 公示。
+
+检查交付是否显示 **1.88 kWh** 和 **2.25 元**。证据充分时团队可直接交付，有分歧时再协商。
+
+| 常见问题 | 你能看到和控制的内容 |
 | --- | --- |
-| 谁决定找谁讨论？ | 成员根据职责和争议自行选择提问对象，可追问、转询第三人，负责人修订时也能再核实。每个子任务和每次修订默认最多 3 轮，在「本轮团队」可设为 0–4 轮。每轮多用 2 次调用，计入总上限。 |
+| 谁决定找谁讨论？ | 成员根据职责和争议自行选择提问对象，可追问、转询第三人，负责人修订时也能再核实。每个子任务和每次修订默认最多 3 轮，在「自动组队」可设为 0–4 轮。每轮多用 2 次调用，计入总上限。 |
 | 对方没能作答怎么办？ | 逐字复述原题的答复无法通过校验。可选咨询未收到有效答复时，系统标明“未答复”，由提问者决定改问别人或说明限制。审核员会看到相关证据和缺口。 |
 | 会带上哪些记忆？ | 「智能匹配」保留项目笔记和常用约束，再按目标、所选文件名以及 `PV = 光伏` 等项目别名匹配至多 6 条记忆。本机完成检索，可逐条查看依据、改选和预览正文。 |
 | 怎么追踪交接？ | 挂件显示谁在工作、谁等谁。点「交接」查看整个团队、单项任务或审核修订，点「消息」按成员筛选。点开原文可回到上一个问题，点模型名可看调用回执。 |
@@ -48,12 +64,12 @@
 
 </details>
 
-## 桌面操作
+## 草稿和工作区
 
-- **任务就地调整**　`Ctrl + N` 新建，`Ctrl + Enter` 执行当前主按钮。切到连接管理再返回仍保留草稿。误点新建可恢复上一份草稿，重新选择预算和自动写入权限。
-- **按任务组队**。点击「本轮团队」限定可参与的成员。在「任务分工」里查看每项工作的依赖、耗时和回执，点进对应的交接记录。
-- **接续工作**。用 `Ctrl + K` 搜索项目内的任务目标或交付结果。选中已完成的任务后点击「继续协作」，下一轮可引用上次的审核结果，默认不带文件、项目记忆或 API 预算。
-- **深浅色界面**。导航栏底部可以切换主题。窗口变窄时，侧边栏收起，任务输入、模型和权限保持在一处。
+- 团队运行时也能写下一项草稿或预览历史答复。点编辑框上方的「查看进度」回到当前任务。下一项需手动启动，不会自动排队。
+- 当前窗口内，每个项目分别保留正在编辑和上一份草稿。误点「新任务」后，可在空白编辑区恢复上一份。重新打开草稿时，API 预算归零，写入权限回到半自主。
+- 关闭应用后不会保留未提交草稿。要跨天继续运行中的任务，请用「暂存」。
+- 用侧栏底部的月亮或太阳切换主题。在输入框外按 `Ctrl + B` 折叠或展开侧栏。窄窗口用左上角菜单打开导航。
 
 往期实测 · [新建任务](docs/media/workspace.png) · [任务分工](docs/media/plan.png) · [桌面挂件](docs/media/monitor.png) · [审批差异](docs/media/approval.png) · [真实回执](docs/media/codex-receipts.json)
 
@@ -87,7 +103,7 @@ npm test
 npm start
 ```
 
-`npm run smoke` 构建测试版并使用隔离服务验证双窗口。`npm run verify:connections` 和 `npm run verify:quick-start` 验证模型设置和快捷启动。还可运行 `npm run verify:monitor`、`npm run verify:workflow`、`npm run verify:continuity`、`npm run verify:restart` 和 `npm run verify:soak` 检查挂件、记忆、中断恢复和满负载调度，无需模型凭据。`npm run dist` 在 `release/` 生成安装包、便携 ZIP 和校验值。第一次 Windows 构建会下载已固定校验值的 Node.js 和 WebView2 SDK。其他平台可从源码试用实验性 Electron 入口。
+`npm run smoke` 构建测试版并使用隔离服务验证双窗口。`npm run verify:experience` 验证创建、检索、预览和交付。`npm run verify:connections` 和 `npm run verify:quick-start` 验证模型设置和快捷启动。还可运行 `npm run verify:monitor`、`npm run verify:workflow`、`npm run verify:continuity`、`npm run verify:restart` 和 `npm run verify:soak` 检查挂件、记忆、中断恢复和满负载调度，无需模型凭据。`npm run dist` 在 `release/` 生成安装包、便携 ZIP 和校验值。第一次 Windows 构建会下载已固定校验值的 Node.js 和 WebView2 SDK。其他平台可从源码试用实验性 Electron 入口。
 
 [安装与配置](docs/INSTALL.md) · [架构](docs/ARCHITECTURE.md) · [安全边界](SECURITY.md) · [参与贡献](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 
