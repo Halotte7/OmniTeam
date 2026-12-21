@@ -17,7 +17,7 @@ import { codexEnvironment, CodexSetupError, codexTestPrompt } from '../providers
 import { readCodexLimits } from '../providers/limits'
 import { listLocal, validateEndpoint } from '../providers/http'
 import { accountUrl, readAccount, readPrices } from '../providers/discovery'
-import { matchPrice, pricedFields } from '../core/catalog'
+import { matchPrice, pricedFields, routeName } from '../core/catalog'
 import {
   available,
   hasRates,
@@ -162,6 +162,7 @@ export function snapshot(panel = false): Snapshot {
     focus: focus?.runId === run?.id ? focus : undefined,
     profiles,
     keys: db.keys(),
+    keyGroups: db.keyGroups(),
     stats,
     roles,
     run,
@@ -203,7 +204,7 @@ async function secret(keyId: string) {
   if (!encrypted) return
   return host.decrypt(encrypted)
 }
-async function checkModel(p: Profile, finishing = false) {
+async function checkModel(p: Profile, finishing = false, silent = false) {
   if (!finishing && login?.id === p.id) return
   const request = Symbol()
   checks.set(p.id, request)
@@ -225,7 +226,7 @@ async function checkModel(p: Profile, finishing = false) {
   checks.delete(p.id)
   status[p.id] = result
   if (result !== codexReady) forgetConnection(p.id)
-  notify()
+  if (!silent) notify()
 }
 
 // Login and a real one-call test always use the same CLI, identity and environment
@@ -359,13 +360,7 @@ async function listModels(data: unknown) {
   if (!key || (stored && !profiles.includes(stored))) throw Error('请输入 API Key 或使用已保存的密钥')
   return readAccount(provider, endpoint, key, host.transport)
 }
-async function putModel(data: unknown) {
-  const {
-    profile: p,
-    key,
-    reuse,
-  } = z.object({ profile: profileSchema, key: apiKey, reuse: id.optional() }).strict().parse(data)
-  const old = profiles.find((x) => x.id === p.id)
+function validateModel(p: Profile) {
   const [, billing, fmt, url] = services[p.provider]
   if (billing !== 'api') Object.assign(p, pricedFields())
   else if (p.input === null && p.output === null) {
@@ -376,6 +371,41 @@ async function putModel(data: unknown) {
     if (url || fmt === 'chat') throw Error('该适配器不使用外部程序')
     binary(fmt, p.binary)
   }
+}
+async function putModel(data: unknown) {
+  const {
+    profile: p,
+    key,
+    reuse,
+    additional,
+  } = z
+    .object({
+      profile: profileSchema,
+      additional: z.array(profileSchema).max(99).default([]),
+      key: apiKey,
+      reuse: id.optional(),
+    })
+    .strict()
+    .parse(data)
+  const batch = [p, ...additional]
+  const old = profiles.find((x) => x.id === p.id)
+  const [, billing, fmt] = services[p.provider]
+  if (additional.length) {
+    if (
+      old ||
+      billing !== 'api' ||
+      fmt === 'claude' ||
+      (!key && !reuse) ||
+      batch.some((x) => x.provider !== p.provider || x.endpoint !== p.endpoint || x.binary)
+    )
+      throw Error('一次只能为同一服务和地址添加新的 API 模型')
+    if (
+      new Set(batch.map((x) => x.id)).size !== batch.length ||
+      new Set(batch.map((x) => routeName(x.provider, x.model))).size !== batch.length
+    )
+      throw Error('所选型号重复，请保留一个')
+  }
+  for (const item of batch) validateModel(item)
   const changed =
     old &&
     (p.provider !== old.provider ||
@@ -389,6 +419,16 @@ async function putModel(data: unknown) {
   let encrypted: Buffer | undefined
   if (reuse) {
     const source = keyOwner(reuse, p.provider, p.endpoint)
+    const siblings = db.keyGroups().find((group) => group.includes(source.id)) ?? [source.id]
+    const used = profiles.filter(
+      (x) => siblings.includes(x.id) && x.provider === p.provider && x.endpoint === p.endpoint,
+    )
+    if (
+      batch.some((item) =>
+        used.some((x) => routeName(p.provider, item.model) === routeName(p.provider, x.model)),
+      )
+    )
+      throw Error('这个密钥已添加该型号，请直接在任务中选择')
     encrypted = db.key(source.id)
     if (!encrypted) throw Error('密钥已移除')
   }
@@ -396,22 +436,33 @@ async function putModel(data: unknown) {
     encrypted = await host.encrypt(key)
   }
   idle()
-  if (profiles.find((x) => x.id === p.id) !== old) throw Error('连接已变化，请重新打开')
+  if (
+    profiles.find((x) => x.id === p.id) !== old ||
+    additional.some((item) => profiles.some((x) => x.id === item.id))
+  )
+    throw Error('连接已变化，请重新打开')
+  const next = old ? profiles.map((x) => (x === old ? p : x)) : [...profiles, ...batch]
+  const nextStats = { ...stats }
   db.atomic(() => {
-    if (encrypted || changed || billing !== 'api') db.setKey(p.id, encrypted)
-    if (encrypted || changed) {
-      const generations = db.get<Record<string, string>>('credentialRevisions', {})
-      generations[p.id] = randomUUID()
-      db.put('credentialRevisions', generations)
+    const generations = db.get<Record<string, string>>('credentialRevisions', {})
+    for (const item of batch) {
+      if (encrypted || changed || billing !== 'api') db.setKey(item.id, encrypted)
+      if (encrypted || changed) generations[item.id] = randomUUID()
+      if (changed || old?.model !== item.model || key) delete nextStats[item.id]
     }
-    if (changed || old?.model !== p.model || key) delete stats[p.id]
-    profiles = old ? profiles.map((x) => (x === old ? p : x)) : [...profiles, p]
-    db.put('profiles', profiles)
-    db.put('stats', stats)
+    if (encrypted || changed) db.put('credentialRevisions', generations)
+    db.put('profiles', next)
+    db.put('stats', nextStats)
   })
-  delete status[p.id]
-  forgetConnection(p.id)
-  void checkModel(p)
+  // Publish the new in-memory state only after all vault and profile writes commit.
+  profiles = next
+  stats = nextStats
+  for (const item of batch) {
+    delete status[item.id]
+    forgetConnection(item.id)
+    // The batch is HTTP-only. Its synchronous checks are published once by dispatch.
+    void checkModel(item, false, additional.length > 0)
+  }
 }
 function validateContext(id: string, spec: z.infer<typeof requestSchema>) {
   if (projectId !== id) throw Error('项目已经切换')
@@ -461,6 +512,7 @@ function prepare(data: unknown, saved?: StoredRun, additional?: number) {
     saved,
     additional,
     credentials: db.get('credentialRevisions', {}),
+    keyGroups: db.keyGroups(),
     profiles: enabled,
     roles,
     stats,
