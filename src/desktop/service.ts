@@ -8,6 +8,7 @@ import { editMemory } from '../core/memory'
 import { fingerprint, publicRun, savedFiles, type StoredRun } from '../core/checkpoint'
 import { previewReport, saveReport, reportDirectory } from '../core/report'
 import { Engine, approve, previewShared } from '../core/engine'
+import { quickLaunch } from '../core/launch'
 import { checkDisk, checkText, inventory, rootPath } from '../core/files'
 import { Workspace } from '../core/workspace'
 import { providers } from '../providers'
@@ -15,8 +16,11 @@ import { binary, command, detect, environment } from '../providers/cli'
 import { codexEnvironment, CodexSetupError, codexTestPrompt } from '../providers/codex'
 import { readCodexLimits } from '../providers/limits'
 import { listLocal, validateEndpoint } from '../providers/http'
+import { accountUrl, readAccount, readPrices } from '../providers/discovery'
+import { matchPrice, pricedFields } from '../core/catalog'
 import {
   available,
+  hasRates,
   authPending,
   checkingCodex,
   codexReady,
@@ -164,6 +168,7 @@ export function snapshot(panel = false): Snapshot {
     backlog: db.backlogCount(),
     status,
     theme: db.get<'light' | 'dark'>('theme', 'light'),
+    autoPrices: db.get<boolean>('autoPrices', true),
     codexTests: tests,
     codexLimits: freshLimits(),
     limitsIssue,
@@ -204,13 +209,14 @@ async function checkModel(p: Profile, finishing = false) {
   const [, billing, fmt, url] = services[p.provider]
   let result: string
   try {
-    if (billing === 'local') {
+    if (billing === 'api' && !hasRates(p)) result = '等待匹配价格 · 暂不参与任务'
+    else if (billing === 'local') {
       const items = await listLocal(fetch, p.localPort)
       result = items.some((m) => m === p.model || m === p.model + ':latest')
         ? localReady
         : 'Ollama 未列出此本地模型'
     } else if (!url && fmt !== 'chat') result = await detect(p, host.home)
-    else result = db.key(p.id) ? '密钥已加密 · 未发起请求' : '未配置密钥'
+    else result = db.key(p.id) ? '密钥已加密 · 未验证推理权限' : '未配置密钥'
   } catch (e) {
     result = e instanceof Error ? e.message : '无法检测'
   }
@@ -319,13 +325,52 @@ function connect(p: Profile, kind: 'login' | 'separate' | 'test' | 'limits') {
     }
   }
 }
-async function putModel(data: unknown) {
-  const { profile: p, key } = z
-    .object({ profile: profileSchema, key: z.string().trim().max(4096).optional() })
+const apiKey = z.string().trim().max(4096).optional()
+// An encrypted key may only be reused at its original destination. Never
+// pass a copied key to a CLI, a changed URL, a catalog or the renderer.
+function keyOwner(source: string, provider: Profile['provider'], endpoint: string) {
+  const p = profiles.find((x) => x.id === source)
+  if (
+    !p ||
+    p.provider !== provider ||
+    p.endpoint !== endpoint ||
+    services[provider][1] !== 'api' ||
+    !db.key(p.id)
+  )
+    throw Error('连接已变化，请重新输入此服务的 API Key')
+  return p
+}
+async function listModels(data: unknown) {
+  const query = z
+    .object({
+      provider: profileSchema.shape.provider,
+      endpoint: z.string().max(400).default(''),
+      key: apiKey,
+      source: id.optional(),
+    })
+    .strict()
     .parse(data)
-  validateEndpoint(p)
+  const { provider, endpoint, source } = query
+  accountUrl(provider, endpoint)
+  if (query.key && source) throw Error('请选择一种密钥来源')
+  const stored = source ? keyOwner(source, provider, endpoint) : undefined
+  const key = stored ? await secret(stored.id) : query.key
+  if (!key || (stored && !profiles.includes(stored))) throw Error('请输入 API Key 或使用已保存的密钥')
+  return readAccount(provider, endpoint, key, host.transport)
+}
+async function putModel(data: unknown) {
+  const {
+    profile: p,
+    key,
+    reuse,
+  } = z.object({ profile: profileSchema, key: apiKey, reuse: id.optional() }).strict().parse(data)
   const old = profiles.find((x) => x.id === p.id)
   const [, billing, fmt, url] = services[p.provider]
+  if (billing !== 'api') Object.assign(p, pricedFields())
+  else if (p.input === null && p.output === null) {
+    Object.assign(p, pricedFields(matchPrice(p.provider, p.model)))
+  }
+  validateEndpoint(p, true)
   if (p.binary) {
     if (url || fmt === 'chat') throw Error('该适配器不使用外部程序')
     binary(fmt, p.binary)
@@ -337,12 +382,20 @@ async function putModel(data: unknown) {
       p.binary !== old.binary ||
       p.localPort !== old.localPort ||
       !!p.separateLogin !== !!old.separateLogin)
-  if (billing === 'api' && !key && (changed || !db.key(p.id))) throw Error('请为此目标重新输入 API Key')
+  if (reuse && (key || old || fmt === 'claude' || billing !== 'api')) throw Error('无法为此连接复用密钥')
+  if (billing === 'api' && !key && !reuse && (changed || !db.key(p.id)))
+    throw Error('请为此目标重新输入 API Key')
   let encrypted: Buffer | undefined
+  if (reuse) {
+    const source = keyOwner(reuse, p.provider, p.endpoint)
+    encrypted = db.key(source.id)
+    if (!encrypted) throw Error('密钥已移除')
+  }
   if (key && billing === 'api') {
     encrypted = await host.encrypt(key)
   }
   idle()
+  if (profiles.find((x) => x.id === p.id) !== old) throw Error('连接已变化，请重新打开')
   db.atomic(() => {
     if (encrypted || changed || billing !== 'api') db.setKey(p.id, encrypted)
     if (encrypted || changed) {
@@ -351,7 +404,7 @@ async function putModel(data: unknown) {
       db.put('credentialRevisions', generations)
     }
     if (changed || old?.model !== p.model || key) delete stats[p.id]
-    profiles = [...profiles.filter((x) => x.id !== p.id), p]
+    profiles = old ? profiles.map((x) => (x === old ? p : x)) : [...profiles, p]
     db.put('profiles', profiles)
     db.put('stats', stats)
   })
@@ -490,6 +543,9 @@ function launch(engine: Engine) {
 }
 async function action(type: string, data: any) {
   switch (type) {
+    case 'autoPrices':
+      db.put('autoPrices', z.boolean().parse(data))
+      break
     case 'appearance':
       db.put('theme', z.enum(['light', 'dark']).parse(data))
       break
@@ -584,6 +640,34 @@ async function action(type: string, data: any) {
       return continueTask(data, true)
     case 'recover':
       return continueTask(data, false)
+    case 'quickStart': {
+      idle()
+      const request = z
+        .object({ project: id, spec: requestSchema, model: profileSchema })
+        .strict()
+        .parse(data)
+      const { spec, model } = request
+      validateContext(request.project, spec)
+      const currentModel = profiles.find((p) => p.id === model.id)
+      if (
+        activeId ||
+        !currentModel ||
+        fingerprint(currentModel) !== fingerprint(model) ||
+        !quickLaunch(spec, [currentModel], 0)
+      )
+        throw Error('任务或连接已变化，请核对本轮授权')
+      const view = previewShared(project(), spec)
+      if (!quickLaunch(spec, [currentModel], 0, view)) throw Error('检测到新增共享内容，请先核对')
+      return launch(
+        prepare({
+          project: request.project,
+          spec,
+          models: [model.id],
+          consent: false,
+          sharedDigest: view.digest,
+        }),
+      )
+    }
     case 'start':
       return launch(prepare(data))
     case 'previewReport':
@@ -689,6 +773,11 @@ async function action(type: string, data: any) {
       activeId = ''
       break
     }
+    case 'prices':
+      return readPrices(profileSchema.shape.provider.parse(data), host.transport)
+    case 'accountModels':
+      idle()
+      return listModels(data)
     case 'model':
       idle()
       await putModel(data)
