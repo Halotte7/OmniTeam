@@ -33,6 +33,8 @@ import { Monitor } from './monitor'
 import './style.css'
 import './live.css'
 import './knowledge.css'
+import './setup.css'
+import './task.css'
 
 const mini = location.hash === '#monitor'
 const pages = [
@@ -46,6 +48,8 @@ function Desktop({ s }: { s: Snapshot }) {
     [modal, open] = useState(''),
     [name, rename] = useState('')
   const [prior, setPrior] = useState<string[]>()
+  const [fresh, resetTask] = useState(0)
+  const [adding, startAdding] = useState(false)
   const [seed, setSeed] = useState<RequestSpec>(),
     [epoch, bump] = useState(0)
   useEffect(() => {
@@ -60,9 +64,16 @@ function Desktop({ s }: { s: Snapshot }) {
   const [drawer, expand] = useState(false)
   const show = (key: string) => {
     expand(false)
+    startAdding(false)
     go(key)
   }
   const navigate = async (run = '', prefill?: RequestSpec) => {
+    if (!run && !prefill && !s.run) {
+      if (page === 'work') resetTask((n) => n + 1)
+      show('work')
+      open('')
+      return
+    }
     await act('run', run)
     setPrior(prefill && s.run ? previousModels(s.run) : undefined)
     setSeed(prefill)
@@ -264,11 +275,24 @@ function Desktop({ s }: { s: Snapshot }) {
               }
             />
           ) : (
-            <Compose s={s} key={epoch} seed={seed} prior={prior} config={() => go('connect')} />
+            <Compose
+              s={s}
+              key={epoch}
+              seed={seed}
+              prior={prior}
+              visible={page === 'work'}
+              fresh={fresh}
+              config={(direct = false) => {
+                startAdding(direct)
+                go('connect')
+              }}
+            />
           )}
         </div>
         {page === 'team' && <Team s={s} />}
-        {page === 'connect' && <Connections s={s} />}
+        {page === 'connect' && (
+          <Connections key={String(adding)} s={s} direct={adding} back={() => show('work')} />
+        )}
         <div hidden={page !== 'memory'} className="memory-view">
           <Memory s={s} openRun={navigate} />
         </div>

@@ -45,14 +45,9 @@ try {
   await click('模型连接')
   await click('添加模型')
   const dialog = page.getByRole('dialog')
-  await dialog.locator('select').first().selectOption('ollama')
-  await dialog.getByLabel('Ollama 本机端口').fill(String(port))
-  await click('读取本地模型')
-  await page.waitForFunction(
-    (v) => Array.from(document.querySelectorAll('#local option')).some((e) => e.value === v),
-    model,
-  )
-  await dialog.locator('input[list=local]').fill(model)
+  await click('本地')
+  await page.getByLabel('Ollama 本机端口').fill(String(port))
+  await page.getByRole('option', { name: model, exact: true }).click()
   await click('保存连接')
   await page.getByText('本地模型可用', { exact: true }).waitFor()
   const loaded = await state()
@@ -91,7 +86,7 @@ try {
     await snap('assignments')
   }
   await click('确定 · 1')
-  await click('启动团队')
+  await click('核对本轮')
   if (!mixed) await dialog.getByLabel('仅限本地', { exact: false }).check()
   assert.match(await dialog.innerText(), /不使用付费 API/)
   assert.equal(await dialog.locator('.modelline input:checked').count(), mixed ? 2 : 1)

@@ -2,7 +2,7 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Watch the 87-second demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
+[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Watch the 0.6 walkthrough](docs/media/quick-start.mp4) · [Multi-agent demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
 
 OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared goal. Pick the files they can read, select the providers you trust, and give the team a call limit. A leader assigns tasks, specialists exchange work, and a reviewer checks the combined proposal. You see the proposed diff before anything reaches your project.
 
@@ -10,18 +10,26 @@ OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared 
 
 ## First run
 
-1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.5.0/OmniTeam-0.5.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.5.0/OmniTeam-0.5.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-2. In **模型连接** (Connections), use a signed-in [Codex CLI](https://developers.openai.com/codex/auth/), select an installed Ollama model, or enter your own API key and current prices. The interface is in Simplified Chinese. Paid API routing starts disabled.
-3. Choose **新建项目** (New project) in the project menu. Try **核对争议** (Check conflicting readings) or **并行创作** (Parallel writing) with **自动组队** (Automatic team). Check the recipients, files and budget in the confirmation dialog.
-4. Open **悬浮挂件** (Monitor) to follow the handoffs. Inspect **文件变更** (Changes), then accept or reject the proposal. For a read-only report, turn off file proposals before starting.
+1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.6.0/OmniTeam-0.6.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.6.0/OmniTeam-0.6.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+2. **ChatGPT subscription.** If [Codex CLI](https://developers.openai.com/codex/auth/) is signed in, type a goal in an empty workspace. With only Codex selected and no shared material, choose **启动团队** to start. This consumes subscription usage. There are no API rates to enter. The UI is in Simplified Chinese.
+3. **API or local.** Open **模型连接 → 添加模型**. Search for `DeepSeek`, `通义千问` or `4o mini`, pick a model, check the destination and enter your key. Known prices fill in automatically. Set a positive run budget and review the recipients before using an API. For Ollama, choose **本地** to discover installed models.
+4. Open **共享文件** or **半自主** to adjust inputs and permissions below the goal. Shared content, multiple recipients and API calls require inline review. Use **悬浮挂件** to follow handoffs and **文件变更** to review the actual diff.
 
 **Double-click to start.** The app includes its own runtime. Install the official Codex CLI separately. If ChatGPT is already signed in, OmniTeam detects it on startup. In **模型连接**, choose **试运行** for a real, opt-in verification that consumes subscription usage. **查询额度** requests a time-limited usage snapshot through the [official app server](https://developers.openai.com/codex/app-server/). If Windows blocks the CLI's data directory, try the standard installation first. The optional independent sign-in uses its own application directory. See [troubleshooting](docs/INSTALL.md#troubleshooting).
+
+## Find a model and start a task
+
+![Selecting DeepSeek in the Windows editor fills both rates](docs/media/model-pricing.png)
+
+[Price sources and limits](docs/PRICING.md) · [Decimal entry](docs/media/model-decimal.png) · [Workspace](docs/media/quick-workspace.png) · [Subscription result](docs/media/quick-result.png)
+
+The bundled catalog covers 71 models from eight vendors. Optional public lookups fill gaps. You can save unpriced connections for later. They remain ineligible for tasks until priced. Custom rates accept values such as `0.035`. Existing rates are preserved until you apply and save a change.
 
 ## What happens after you give the team a goal?
 
 Try a conflicting meter reading. The original was 1,875 Wh and the summary says 1,875 kWh. A draft rounds to two decimal places before billing. Select **核对争议** for a notice in `meter.txt`. The confirmation dialog shows the local check for a maximum of 100 non-whitespace characters. With a rate of 1.20 per kWh and a rule to bill before rounding, the notice should display **1.88 kWh** and charge **2.25**. The team chooses its participants. A straightforward run can finish without any questions.
 
-| In 0.5 | What you can see or control |
+| In 0.6 | What you can see or control |
 | --- | --- |
 | Who decides whom to ask? | A worker can ask an eligible colleague, follow up, or consult a third specialist. The lead can do the same during revision. By default each task and each revision allows up to three questions. **本轮团队** sets 0–4. One round needs two extra calls within the existing limit. |
 | What if a reply is missing? | Exact echoes fail validation. If an optional consultation cannot return a usable answer, the requester can reassess or ask someone else. A system notice marks the gap. The reviewer receives the evidence and any missing checks. |
@@ -42,6 +50,7 @@ Try a conflicting meter reading. The original was 1,875 Wh and the summary says 
 
 ## Working on the desktop
 
+- Press `Ctrl + N` for a new task and `Ctrl + Enter` for the primary action. Your draft stays in place while you add a model. Restore the previous draft after an accidental reset, then reselect its budget and any automatic write permissions.
 - Choose the specialists available for each run. Inspect dependencies, durations and receipts under **任务分工**. Select a task to isolate its handoffs.
 - Press `Ctrl + K` to search goals and deliveries in this project. **继续协作** opens a new read-only task with a removable excerpt of the reviewed result. Files, project memory and API budgets start cleared.
 - Switch between light and dark themes in the sidebar. Navigation collapses on narrow screens.
@@ -51,7 +60,7 @@ Earlier runs · [Workspace](docs/media/workspace.png) · [Assignments](docs/medi
 ## How the team works
 
 - The leader builds a validated task graph. Independent work runs in parallel. Downstream workers receive the upstream reports and drafts. Different proposals for a path go to arbitration. The reviewer can require up to two revisions. The permission dialog flags supported Chinese whole-file character limits. With local corrections the combined maximum is three revisions, within the original call and spending limits.
-- All roles use separate calls. For independent cross-provider review, **跨服务商独立审核** reserves a known operator group for the reviewer. Codex and OpenAI share a group, all local Ollama models share another, and custom gateways are excluded. One explicitly named question and answer remains available in the advanced settings.
+- All roles use separate calls. For independent cross-provider review, **跨服务商独立审核** reserves a known operator group for the reviewer. Codex and OpenAI share a group, all local Ollama models share another, and OpenRouter and custom gateways are excluded. One explicitly named question and answer remains available in the advanced settings.
 - Seven built-in roles, editable duties, custom roles and optional model pins. Routing scores L1–L3 capability, speed, reliability, price and cooldown. The timeline matches dispatches with returned receipts and flags missing data.
 - Drag, zoom or collapse the always-on-top monitor. The eye icon hides task and message text. Pause prevents new calls. Stop cancels pending requests and prevents delivery. A dispatched request can still consume allowance.
 - Selected UTF-8 files, switchable project memory, local SQLite history and private Git worktrees. No commands from model output run on the host. Automatic delivery is limited to a narrow set of newly created plain text documents. Overwrites, code and configuration still need approval.
@@ -61,7 +70,7 @@ Earlier runs · [Workspace](docs/media/workspace.png) · [Assignments](docs/medi
 | --- | --- | --- |
 | Codex CLI | Official ChatGPT login and ephemeral, read-only `codex exec` | Installed native EXE, bundled runtime, login, quota read, parallel delivery and approval |
 | Ollama | Loopback daemon, local models, JSON schemas | Live Qwen2.5 1.5B desktop run and a mixed Ollama → Codex run |
-| OpenAI, DeepSeek, GLM, Kimi, MiniMax, Qwen, Claude, Gemini | Provider-specific HTTP adapters, plus custom HTTPS Chat Completions | Local contract tests. No paid keys used for validation |
+| OpenAI, DeepSeek, GLM, Kimi, MiniMax, Qwen, Claude, Gemini, OpenRouter | Provider-specific HTTP adapters, plus custom HTTPS Chat Completions | Live OpenRouter and Models.dev price lookups. Account listing and inference use contract tests. No paid keys used |
 | Kimi Code and Zcode | Experimental CLI adapters, explicit account and extension confirmation | Kimi Code 2.9.1 and ZCode CLI 0.18.0 sent tool-free requests to a local test endpoint. Subscription accounts unverified |
 | Claude Code | Official plan login and restricted `claude -p`, or a separate API-key profile | Verified CLI flags and no-login rejection. Paid plan and API calls are untested |
 
@@ -77,7 +86,7 @@ npm test
 npm start
 ```
 
-`npm run smoke` builds the Windows test app and exercises both windows against a disposable service fixture. After that, `npm run verify:monitor`, `npm run verify:workflow`, `npm run verify:continuity`, `npm run verify:restart` and `npm run verify:soak` check the monitor, memory, recovery and full call limits without credentials. `npm run dist` creates the installer, ZIP and checksums in `release/`. The first Windows build downloads checksum-pinned Node.js and WebView2 SDK archives. `npm run verify:codex -- --release --quota --probe --confirm-subscription` runs a live check against the matching installed EXE. It consumes subscription usage. An experimental Electron host is available from source on other operating systems.
+`npm run smoke` builds the Windows test app and exercises both windows against a disposable service fixture. Use `npm run verify:connections` and `npm run verify:quick-start` to check pricing, drafts and direct dispatch. After that, `npm run verify:monitor`, `npm run verify:workflow`, `npm run verify:continuity`, `npm run verify:restart` and `npm run verify:soak` check the monitor, memory, recovery and full call limits without credentials. `npm run dist` creates the installer, ZIP and checksums in `release/`. The first Windows build downloads checksum-pinned Node.js and WebView2 SDK archives. `npm run verify:codex -- --release --quota --probe --confirm-subscription` runs a live check against the matching installed EXE. It consumes subscription usage. An experimental Electron host is available from source on other operating systems.
 
 [Installation and providers](docs/INSTALL.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 

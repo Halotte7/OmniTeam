@@ -19,7 +19,6 @@ import {
   services,
   skills,
   type Profile,
-  type Provider,
   type Role,
   type Snapshot,
 } from '../shared'
@@ -27,47 +26,39 @@ import { act, Avatar, Modal } from './common'
 import { Quota } from './quota'
 import { CodexAction, CodexNote } from './codex'
 
-const providerIds = Object.keys(services) as Provider[]
-export function Connections({ s }: { s: Snapshot }) {
-  const [draft, edit] = useState<Profile>(),
-    [key, setKey] = useState(''),
-    [remove, removeId] = useState(''),
-    [local, setLocal] = useState<string[]>([])
-  const [saving, busy] = useState(false)
-  const update = (changes: Partial<Profile>) => edit((d) => ({ ...d!, ...changes }))
-  const kind = draft ? services[draft.provider][1] : '',
-    fmt = draft ? services[draft.provider][2] : ''
-  const cli = ['codex', 'claude', 'kimi', 'zcode'].includes(fmt)
+import { ConnectionEditor } from './connection'
+import { moneyText } from '../core/money'
+import { differentRates } from '../core/catalog'
+const newModel = () => defaultProfile(crypto.randomUUID(), 'openai')
+export function Connections({ s, back, direct }: { s: Snapshot; back: () => void; direct: boolean }) {
+  const [draft, edit] = useState<Profile | undefined>(() => (direct ? newModel() : undefined))
+  const [remove, removeId] = useState('')
   const close = () => {
     edit(undefined)
-    setKey('')
     removeId('')
   }
-  const stored = s.profiles.find((p) => p.id === draft?.id)
-  async function save() {
-    busy(true)
-    try {
-      await act('model', { profile: draft, key })
-      close()
-    } finally {
-      busy(false)
-    }
-  }
+  if (draft)
+    return <ConnectionEditor s={s} initial={draft} close={direct ? back : close} direct={direct} />
   return (
     <div className="settings">
       <div className="intro">
         <div>
           <h1>模型连接</h1>
-          <p>区分订阅、本地与按量计费服务。只有本轮授权的连接会接到任务。</p>
+          <p>管理你的订阅、API 和本地模型。</p>
         </div>
-        <button
-          className="primary"
-          disabled={s.busy || !!s.connecting}
-          onClick={() => edit(defaultProfile(crypto.randomUUID(), 'openai'))}
-        >
-          <Plus />
-          添加模型
-        </button>
+        <div className="row connect-actions">
+          <button className="bare" onClick={back}>
+            返回工作台
+          </button>
+          <button
+            className="primary"
+            disabled={s.busy || !!s.connecting}
+            onClick={() => edit(newModel())}
+          >
+            <Plus />
+            添加模型
+          </button>
+        </div>
       </div>
       <div className="modelrows">
         {s.profiles.map((p) => {
@@ -84,6 +75,12 @@ export function Connections({ s }: { s: Snapshot }) {
                   <h3>{modelName(p)}</h3>
                   <small>
                     {channel[billing]}　L{p.tier}　{p.enabled ? '已启用' : '已停用'}
+                    {billing === 'api' && p.input != null && p.output != null && (
+                      <span className="row-prices">
+                        {' '}
+                        · 输入 ${moneyText(p.input)} · 输出 ${moneyText(p.output)} / 百万 Token
+                      </span>
+                    )}
                   </small>
                 </div>
                 {p.provider === 'codex' && <CodexAction s={s} p={p} />}
@@ -119,6 +116,16 @@ export function Connections({ s }: { s: Snapshot }) {
               </div>
               <div className="providerinfo">
                 {s.connecting !== p.id && <span>{s.status[p.id] || '正在检测…'}</span>}
+                {billing === 'api' && differentRates(p) && (
+                  <button
+                    className="bare rate-alert"
+                    onClick={() => edit(p)}
+                    disabled={s.busy || !!s.connecting}
+                  >
+                    {p.input == null ? '已有目录价' : '与目录价不同'} · 核对价格
+                    <ChevronRight size={13} />
+                  </button>
+                )}
                 {p.provider === 'codex' ? (
                   <Quota s={s} id={p.id} />
                 ) : (
@@ -153,8 +160,8 @@ export function Connections({ s }: { s: Snapshot }) {
             API
           </p>
           <div>
-            支持 OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini
-            和兼容服务。密钥经过系统加密，定价用于美元估算。
+            支持 OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini、OpenRouter
+            和兼容服务。密钥经过系统加密，价格用于美元估算。
           </div>
           <p>
             <Cpu />
@@ -182,232 +189,6 @@ export function Connections({ s }: { s: Snapshot }) {
           >
             确认移除
           </button>
-        </Modal>
-      )}
-      {draft && (
-        <Modal name={stored ? '编辑模型' : '添加模型'} close={close}>
-          <label>
-            服务与计费方式
-            <select
-              value={draft.provider}
-              disabled={!!stored}
-              onChange={(e) => {
-                setKey('')
-                edit(defaultProfile(draft.id, e.target.value as Provider))
-              }}
-            >
-              {(['subscription', 'api', 'local'] as const).map((k) => (
-                <optgroup label={channel[k]} key={k}>
-                  {providerIds
-                    .filter((i) => services[i][1] === k)
-                    .map((i) => (
-                      <option key={i} value={i}>
-                        {services[i][0]} · {channel[k]}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          {draft.provider === 'compatible' && (
-            <label>
-              完整 Chat Completions 地址
-              <input
-                placeholder="https://example.org/v1/chat/completions"
-                value={draft.endpoint}
-                onChange={(e) => update({ endpoint: e.target.value })}
-              />
-            </label>
-          )}
-          <div className="formgrid">
-            <label>
-              模型 ID
-              <input
-                list="local"
-                disabled={fmt === 'zcode'}
-                value={draft.model}
-                placeholder={
-                  fmt === 'zcode'
-                    ? '使用 Zcode 中设置的模型'
-                    : kind === 'subscription'
-                      ? '留空使用 CLI 默认'
-                      : '填写服务商模型 ID'
-                }
-                onChange={(e) => update({ model: e.target.value })}
-              />
-            </label>
-            <label>
-              能力等级
-              <select
-                value={draft.tier}
-                onChange={(e) => update({ tier: +e.target.value as Profile['tier'] })}
-              >
-                <option value="1">L1 · 轻量</option>
-                <option value="2">L2 · 均衡</option>
-                <option value="3">L3 · 复杂任务</option>
-              </select>
-            </label>
-          </div>
-          {cli && (
-            <label>
-              官方可执行文件路径
-              <input
-                value={draft.binary}
-                placeholder="留空从 PATH 自动查找"
-                onChange={(e) => update({ binary: e.target.value })}
-              />
-            </label>
-          )}
-          {draft.provider === 'codex' && (
-            <label>
-              ChatGPT 登录目录
-              <select
-                value={draft.separateLogin ? 'own' : 'default'}
-                onChange={(e) => update({ separateLogin: e.target.value === 'own' })}
-              >
-                <option value="default">复用本机 Codex 登录</option>
-                <option value="own">OmniTeam 独立登录</option>
-              </select>
-              <small>两种方式均由官方 CLI 管理凭据。切换后请重新检查登录状态。</small>
-            </label>
-          )}
-          {kind === 'local' && (
-            <>
-              <div className="formgrid">
-                <label>
-                  Ollama 本机端口
-                  <input
-                    type="number"
-                    min="1024"
-                    max="65535"
-                    value={draft.localPort ?? 11434}
-                    onChange={(e) => {
-                      setLocal([])
-                      update({ localPort: +e.target.value, model: '' })
-                    }}
-                  />
-                </label>
-                <label>
-                  CPU 线程
-                  <select
-                    value={draft.localThreads ?? ''}
-                    onChange={(e) =>
-                      update({ localThreads: e.target.value ? Number(e.target.value) : undefined })
-                    }
-                  >
-                    <option value="">自动</option>
-                    {[1, 2, 4, 6, 8, 12, 16, 24, 32, 48, 64].map((n) => (
-                      <option value={n} key={n}>
-                        {n} 线程
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <p>只访问 127.0.0.1。可减少线程以降低本地推理时的 CPU 占用。</p>
-              <button
-                onClick={async () => {
-                  const items = await act('local', draft.localPort ?? 11434)
-                  setLocal(items)
-                  if (items.length) update({ model: items[0] })
-                }}
-              >
-                读取本地模型
-              </button>
-              <datalist id="local">
-                {local.map((t) => (
-                  <option value={t} key={t} />
-                ))}
-              </datalist>
-            </>
-          )}
-          {kind === 'subscription' && (
-            <p>
-              仅用于已登录的官方订阅。
-              {fmt === 'codex'
-                ? '只接收 ChatGPT 登录，使用只读临时会话。支持手动查询官方额度。'
-                : fmt === 'claude'
-                  ? '需支持 --safe-mode 和 --restricted 的官方 CLI。请在 Claude 账户内核对额外付费设置。'
-                  : fmt === 'kimi'
-                    ? '需支持 --agent-file 的 Kimi Code 版本，工具列表设为空。'
-                    : '使用 plan 模式和工具限制，不提供系统级沙箱。请仅使用受信任、无额外扩展的配置。'}
-            </p>
-          )}
-          {kind === 'api' && (
-            <>
-              <label>
-                API Key
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={key}
-                  onChange={(e) => setKey(e.target.value)}
-                  placeholder={
-                    s.keys.includes(draft.id) ? '已加密，留空保持不变' : '只保存到系统加密存储'
-                  }
-                />
-              </label>
-              <div className="formgrid">
-                <label>
-                  输入单价（美元 / 百万）
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={draft.input ?? ''}
-                    onChange={(e) => update({ input: +e.target.value || null })}
-                  />
-                </label>
-                <label>
-                  输出单价（美元 / 百万）
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={draft.output ?? ''}
-                    onChange={(e) => update({ output: +e.target.value || null })}
-                  />
-                </label>
-              </div>
-              <p>
-                请按你的套餐填写保守单价。缓存、思考、最低扣费等可能产生差异。
-                {fmt === 'claude' ? 'Claude Code 使用 --bare 模式和独立 API 计费。' : ''}
-              </p>
-            </>
-          )}
-          <h3>可承担的职责</h3>
-          <div className="row checks">
-            {skills.map((k) => (
-              <label key={k}>
-                <input
-                  type="checkbox"
-                  checked={draft.skills.includes(k)}
-                  onChange={(e) =>
-                    update({
-                      skills: e.target.checked
-                        ? [...draft.skills, k]
-                        : draft.skills.filter((a) => a !== k),
-                    })
-                  }
-                />
-                {labels[k]}
-              </label>
-            ))}
-          </div>
-          <div className="row">
-            <label>
-              <input
-                type="checkbox"
-                checked={draft.enabled}
-                onChange={(e) => update({ enabled: e.target.checked })}
-              />
-              启用
-            </label>
-            <div className="fill" />
-            <button disabled={saving} className="primary" onClick={save}>
-              保存连接
-            </button>
-          </div>
         </Modal>
       )}
     </div>

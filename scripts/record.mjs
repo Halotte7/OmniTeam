@@ -73,14 +73,9 @@ try {
   if (localModel) {
     await button('模型连接').click()
     await button('添加模型').click()
-    await dialog.locator('select').first().selectOption('ollama')
-    await dialog.getByLabel('Ollama 本机端口').fill(String(port))
-    await button('读取本地模型').click()
-    await page.waitForFunction(
-      (name) => [...document.querySelectorAll('#local option')].some((x) => x.value === name),
-      localModel,
-    )
-    await dialog.locator('input[list=local]').fill(localModel)
+    await button('本地').click()
+    await page.getByLabel('Ollama 本机端口').fill(String(port))
+    await page.getByRole('option', { name: localModel, exact: true }).click()
     await button('保存连接').click()
     await page.getByText('本地模型可用', { exact: true }).waitFor()
     local = (await state()).profiles.find((p) => p.provider === 'ollama')

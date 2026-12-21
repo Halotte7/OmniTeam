@@ -37,12 +37,18 @@ try {
   await page.getByRole('navigation').getByRole('button', { name: '模型连接', exact: true }).click()
   await button('添加模型').click()
   const dialog = page.getByRole('dialog')
-  await dialog.locator('select').first().selectOption('ollama')
-  await dialog.getByLabel('Ollama 本机端口').fill(String(port))
-  await dialog.getByLabel('CPU 线程').selectOption('4')
-  await button('读取本地模型').click()
-  await page.locator('#local option').first().waitFor({ state: 'attached' })
-  await dialog.getByPlaceholder('填写服务商模型 ID').fill(model)
+  await button('本地').click()
+  await page.getByLabel('Ollama 本机端口').fill(String(port))
+  await page.waitForFunction(
+    (id) =>
+      document.querySelector('[aria-label="模型 ID"]')?.value === id ||
+      [...document.querySelectorAll('[role=option]')].some((n) => n.getAttribute('aria-label') === id),
+    model,
+  )
+  if ((await page.getByLabel('模型 ID', { exact: true }).inputValue()) !== model)
+    await page.getByRole('option', { name: model, exact: true }).click()
+  await page.locator('.connection-advanced summary').click()
+  await page.getByLabel('CPU 线程').selectOption('4')
   await button('保存连接').click()
   await waitState(
     page,
@@ -62,7 +68,7 @@ try {
         ? '从已授权的项目记忆中找到 ORBIT 的正式问候语。只交付一个文本文件 greeting.txt，内容仅为问候语原文，保留大小写与空格，不要添加标点、引号或解释。'
         : 'Assign a single Developer to create a UTF-8 plain text file greeting.txt containing only the following 14 characters, without quotes or punctuation. No other files. Exact content follows.\nHello OmniTeam',
     )
-  await button('启动团队').click()
+  await button('核对本轮').click()
   if (fromMemory) {
     await dialog.locator('.shared-content summary').click()
     const consent = await dialog.innerText()

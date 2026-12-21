@@ -1,4 +1,4 @@
-import { services, type Role, type Provider, type Profile, type RequestSpec } from '../shared'
+import { services, hasRates, type Role, type Provider, type Profile, type RequestSpec } from '../shared'
 
 // Groups describe known connection operators, not the lineage of model weights.
 // Custom gateways cannot prove independence, even if they use a familiar model ID.
@@ -20,6 +20,7 @@ export function family(provider: Provider) {
     case 'ollama':
       return 'Ollama 本地'
     case 'compatible':
+    case 'openrouter':
       return undefined
     default:
       return services[provider][0]
@@ -38,9 +39,7 @@ export function reviewBoundary(
   const reviewer = roles.find((r) => r.id === 'reviewer')
   if (!reviewer || spec.localOnly) return
   const eligible = models.filter(
-    (p) =>
-      family(p.provider) &&
-      (services[p.provider][1] !== 'api' || (spec.budget > 0 && p.input && p.output)),
+    (p) => family(p.provider) && (services[p.provider][1] !== 'api' || (spec.budget > 0 && hasRates(p))),
   )
   // Stable first match in the authorized list. Bindings always take priority.
   for (const p of eligible) {

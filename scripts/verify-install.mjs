@@ -24,6 +24,7 @@ const supported = {
   '0.2.0': '427a515018cb348ccdaba995bb0f557c403ebf6ba54e5a6a62dba4b998bdb4e3',
   '0.3.0': '1faabeeffdfe9b2e9d026cb830b0b33fab6191674a3eac14c763627b4b74578e',
   '0.4.0': 'bb788702e490a6e906a9ff7f1ebe7612f4a29b40af88439b78353499e551de94',
+  '0.5.0': '1f8e3d9a4d5070c6f54dce0c48d725def07f93058e168655f76ce14962860971',
   '0.3.1': 'e28bb33c1ad278db8b369b8bd29ee6be9d5de7f20d99140042822c13211f0720',
 }
 const targetVersions = process.argv.filter((flag) => flag.startsWith('--upgrade-'))

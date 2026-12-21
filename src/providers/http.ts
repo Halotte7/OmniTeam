@@ -1,4 +1,4 @@
-import { portNumber, services, type Profile, type Receipt } from '../shared'
+import { hasRates, portNumber, services, type Profile, type Receipt } from '../shared'
 import { maxOutput, ConnectionBlocked, RetryLater } from '../core/router'
 import { readLocalStream } from './local-stream'
 export type Transport = (url: string, init: RequestInit) => Promise<Response>
@@ -6,11 +6,15 @@ function loopback(port: number | undefined, method: 'show' | 'tags' | 'chat') {
   return 'http://127.0.0.1:' + portNumber.parse(port ?? 11434) + '/api/' + method
 }
 const cloudTag = /(?:[:@-]cloud)(?:$|[:@-])/i
-export function validateEndpoint(p: Profile) {
+export function validateEndpoint(p: Profile, saving = false) {
   const [name, billing, format, base] = services[p.provider]
   if (p.provider === 'zcode' && p.model) throw Error('请直接在 Zcode 中设置模型')
-  if (billing === 'api' && (!p.input || !p.output))
-    throw Error('请填入每百万 Token 的美元单价，用于预算控制')
+  if (
+    billing === 'api' &&
+    !hasRates(p) &&
+    !(saving && p.input === null && p.output === null && !p.pricing)
+  )
+    throw Error('请先匹配模型价格，或填写完整单价')
   if ((billing === 'local' || billing === 'api') && !p.model) throw Error('请填写模型 ID')
   if (billing === 'local' && cloudTag.test(p.model)) throw Error('这里只允许使用 Ollama 本地模型')
   if (p.provider === 'compatible') {
@@ -130,7 +134,7 @@ export function retryMs(value: string | null, now = Date.now()) {
   const ms = /^\d+$/.test(input) ? Number(input) * 1000 : Date.parse(input) - now
   return Number.isNaN(ms) ? 2000 : Math.max(750, ms)
 }
-async function json(res: Response) {
+export async function boundedJson(res: Response, maxBytes = 2_000_000) {
   if (!res.ok) {
     await res.body?.cancel()
     const reason =
@@ -157,7 +161,7 @@ async function json(res: Response) {
     const { value, done } = await reader.read()
     if (done) break
     size += value.length
-    if (size > 2_000_000) {
+    if (size > maxBytes) {
       await reader.cancel()
       throw Error('响应过大')
     }
@@ -182,7 +186,7 @@ export async function callHttp(
   const { url, headers, body } = payload(p, prompt, key)
   if (p.provider === 'ollama') {
     // A loopback Ollama daemon can also proxy cloud aliases. Verify before sending any context.
-    const info = await json(
+    const info = await boundedJson(
       await transport(loopback(p.localPort, 'show'), {
         method: 'POST',
         headers,
@@ -212,7 +216,7 @@ export async function callHttp(
     res.ok &&
     p.provider === 'ollama' &&
     /^application\/(?:x-)?ndjson\b/i.test(res.headers.get('content-type') ?? '')
-  const result = streaming ? await readLocalStream(res, report) : await json(res)
+  const result = streaming ? await readLocalStream(res, report) : await boundedJson(res)
   if (
     p.provider === 'ollama' &&
     (result?.done === false || result?.done_reason === 'length' || result?.error)
@@ -221,7 +225,7 @@ export async function callHttp(
   return parseResponse(p, result)
 }
 export async function listLocal(transport: Transport = fetch, port?: number) {
-  const data = await json(
+  const data = await boundedJson(
     await transport(loopback(port, 'tags'), {
       signal: AbortSignal.timeout(3000),
       redirect: 'error',

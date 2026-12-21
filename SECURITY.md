@@ -8,8 +8,10 @@ Please report issues privately using GitHub's security reporting option when ava
 
 ## What leaves the device
 
+- A single eligible subscription or local model may start immediately when **启动团队** is pressed. The service verifies that no files, retrieved notes, previous delivery, API budget or automatic write permission is included. **核对并启动** opens an inline review. An ordinary subscription call can consume quota.
+- The model editor can fetch a public catalog from Models.dev or OpenRouter when a price is missing. These requests reveal network metadata such as the client IP. They carry no account key, model query, prompt or project material. The automatic lookup switch is stored locally. **读取账号模型** is a separate authenticated request to the selected vendor or the exact configured HTTPS service. Redirection is disabled. See [lookup boundaries](docs/PRICING.md).
 - The workspace previews the selected files and enabled memory locally. Eligible teammates can consult one another within the approved roster and call cap. A question can include previous answers and task evidence. The reviewer is excluded from the autonomous drafting roster. Dispatch is blocked if the goal, project, shared files, memory or referenced text no longer match that preview. Team replies are produced after dispatch and can pass between authorized models.
-- Each authorized connection may receive the goal, role instructions, selected file paths and contents, enabled project memory and relevant team messages. Fallback routes can cross providers within this list. Check the recipients before confirming each run.
+- Each authorized connection may receive the goal, role instructions, selected file paths and contents, enabled project memory and relevant team messages. Fallback routes can cross providers within this list. Check the recipients before starting.
 - The local-only switch excludes external API and subscription profiles at dispatch. Ollama is contacted on loopback. Remote tags and remote metadata are rejected before sending the prompt. Use a trusted daemon with cloud features disabled for sensitive work.
 - Official CLIs manage their own identity, telemetry and retention. OmniTeam checks login status through supported commands where available. Older Kimi Code builds and Zcode use prompt arguments visible to local process monitors. Their login type and extra charges require user confirmation. Test them only with non-sensitive content and a clean configuration.
 - A vendor may process a request after local cancellation. A price-based reservation is an estimate. Set vendor-side limits and disable paid overages if needed.
@@ -18,7 +20,7 @@ A follow-up can include an explicitly previewable excerpt of a prior delivery, u
 
 ## What stays on disk
 
-On Windows the service stores API keys as [DPAPI](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata) blobs scoped to the current user. The UI can see which profiles have a saved key. Editing a connection to use another endpoint or executable requires entering a new key. The experimental Electron host requires an available OS credential store.
+On Windows the service stores API keys as [DPAPI](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata) blobs scoped to the current user. The UI can see which profiles have a saved key. Editing a connection to use another endpoint or executable requires entering a new key. The experimental Electron host requires an available OS credential store. An explicit reuse action copies the encrypted blob only to a new matching provider and endpoint. Removing one copy leaves the other encrypted copy in place.
 
 **Project text, goal history, approved memory, model replies, diffs and Git snapshots are ordinary local files and SQLite data.** They are not encrypted by OmniTeam. Protect your account and device. Removing a task discards its history and private workspace, while delivered files, backups, vendor logs and CLI caches have separate lifecycles. Uninstalling preserves user data.
 
@@ -44,3 +46,5 @@ Adopting a review suggestion into project memory is optional. The selection defa
 ## 中文摘要
 
 本应用依赖可信的 Windows 账户、CLI、模型和本地守护进程。密钥由当前用户的系统密钥保护机制加密。任务历史、选中文件快照、项目记忆及模型返回内容以普通本地数据保存。务必核对每轮授权的接收方。不共享敏感材料，不在不可信的项目或 CLI 配置下使用全自主模式。发现问题时请通过私密渠道报告，公开讨论中请勿附带密钥、项目正文或个人信息。
+
+价格目录查询只发送获取公开目录的请求，开关会保存在本机。读取账号模型需要单独点击，会使用该厂商的密钥。快捷启动可能消耗订阅额度。新建任务时请查看按钮下方的权限和选中的模型。

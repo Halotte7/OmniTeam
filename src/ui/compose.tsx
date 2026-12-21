@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Check,
@@ -36,7 +36,11 @@ import { MemoryPicker } from './memory'
 import { ruleLabel, textRule } from '../core/acceptance'
 import { family } from '../core/team'
 import { CodexAction } from './codex'
-import { act, currentProject, emptySpec, Modal } from './common'
+import { act, currentProject, emptySpec } from './common'
+import { TaskPanel } from './task-panel'
+import { quickLaunch } from '../core/launch'
+import { moneyValue, moneyText } from '../core/money'
+import { Budget } from './budget'
 
 const examples = [
   [
@@ -64,15 +68,31 @@ export function Compose({
   seed,
   prior,
   config,
+  visible,
+  fresh,
 }: {
   s: Snapshot
   seed?: RequestSpec
   prior?: string[]
-  config: () => void
+  config: (direct?: boolean) => void
+  visible: boolean
+  fresh: number
 }) {
   const [spec, set] = useState<RequestSpec>(seed || emptySpec)
   const rule = textRule(spec)
-  const [modal, open] = useState('')
+  const [modal, switchPanel] = useState('')
+  const [budget, enterBudget] = useState(seed?.budget ? moneyText(seed.budget) : '')
+  const [failure, showFailure] = useState('')
+  const [backup, stash] = useState<{ spec: RequestSpec; models?: string[] }>()
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const lastFresh = useRef(fresh)
+  const pending = useRef(false)
+  const open = (name: string) => {
+    if (pending.current) return
+    allow(false)
+    showFailure('')
+    switchPanel((key) => (key === name ? '' : name))
+  }
   const [files, load] = useState<{ files: string[]; truncated: boolean }>()
   const [query, filter] = useState('')
   const [chosen, choose] = useState<string[] | undefined>(prior)
@@ -98,7 +118,12 @@ export function Compose({
   const codex = enabled.find((p) => p.provider === 'codex')
   const login = codex ? s.status[codex.id] : undefined
   const loggedIn = login === codexReady
-  const canContinue = !!spec.goal.trim() && !s.connecting && effective.length > 0
+  const hasPaid = ready.some((p) => services[p.provider][1] === 'api')
+  const budgetOnly = hasPaid && !ready.some((p) => services[p.provider][1] !== 'api')
+  const budgetValid =
+    !!spec.localOnly || !hasPaid || budget === '' || moneyValue(budget, 'budget') !== undefined
+  const canContinue =
+    !!spec.goal.trim() && !s.connecting && !s.busy && !outdated && effective.length > 0 && budgetValid
   const localMode = !!spec.localOnly
   const setup = !localMode && !ready.length && enabled.length === 1 ? codex : undefined
   const direct =
@@ -114,9 +139,70 @@ export function Compose({
       : '先添加或启用一个可用模型，配置期间会保留任务草稿。'
   const native = effective.some((p) => ['zcode', 'kimiCode'].includes(p.provider))
   const hasApi = effective.some((p) => services[p.provider][1] === 'api')
-  const setSpec = (o: Partial<RequestSpec>) => set((prev) => ({ ...prev, ...o }))
+  const setSpec = (o: Partial<RequestSpec>) => {
+    if (pending.current) return
+    showFailure('')
+    set((prev) => ({ ...prev, ...o }))
+  }
+  const changeBudget = (raw: string) => {
+    if (pending.current) return
+    enterBudget(raw)
+    setSpec({ budget: moneyValue(raw, 'budget') ?? 0 })
+  }
+  const finalSpec = hasApi && !localMode ? spec : { ...spec, budget: 0 }
+  const quick = quickLaunch(finalSpec, effective, selectedNotes.length)
+  const focusGoal = () => {
+    requestAnimationFrame(() => {
+      const target = textarea.current
+      if (!target || target.closest('[hidden]')) return
+      target.focus({ preventScroll: true })
+      const main = target.closest('main')
+      if (main) main.scrollTop = 0
+    })
+  }
   useEffect(() => {
-    if (modal === 'files') void act('files').then(load)
+    if (!visible) {
+      switchPanel('')
+      allow(false)
+      return
+    }
+    focusGoal()
+  }, [visible])
+  useEffect(() => {
+    if (lastFresh.current === fresh) return
+    lastFresh.current = fresh
+    if (spec.goal || spec.reference || spec.selected.length) stash({ spec, models: chosen })
+    set(emptySpec)
+    choose(undefined)
+    enterBudget('')
+    switchPanel('')
+    allow(false)
+    showFailure('')
+    focusGoal()
+  }, [fresh])
+  function editGoal(goal: string) {
+    setSpec({ goal })
+    if (modal === 'confirm' || modal === 'memory' || modal === 'team') switchPanel('')
+  }
+  useEffect(() => {
+    if (modal !== 'files') return
+    filter('')
+    load(undefined)
+    let stale = false
+    void act('files').then(
+      (data) => {
+        if (!stale) load(data)
+      },
+      (error) => {
+        if (!stale) {
+          switchPanel('')
+          showFailure(error.message)
+        }
+      },
+    )
+    return () => {
+      stale = true
+    }
   }, [modal])
   // Changing a routing checkbox must not silently accept changes on disk.
   useEffect(() => {
@@ -137,26 +223,53 @@ export function Compose({
     }
   }, [modal, project.id, revision])
   const close = () => open('')
+  function review() {
+    if (!canContinue || !team.ready || pending.current) return
+    if (modal === 'confirm') return
+    setPreview(undefined)
+    open('confirm')
+  }
+  async function begin() {
+    if (!canContinue || !team.ready || pending.current || modal === 'confirm') return
+    if (!quick || modal) {
+      review()
+      return
+    }
+    pending.current = true
+    submit(true)
+    showFailure('')
+    try {
+      await act('quickStart', { project: project.id, spec: finalSpec, model: effective[0] })
+    } catch (e) {
+      showFailure(e instanceof Error ? e.message : '未能启动任务，请核对本轮设置')
+    } finally {
+      pending.current = false
+      submit(false)
+    }
+  }
   async function start() {
-    if (!preview || submitting) return
+    if (!preview || pending.current || !canContinue || !team.ready || (native && !consent)) return
+    pending.current = true
     submit(true)
     try {
       await act('start', {
-        spec: localMode ? { ...spec, budget: 0 } : spec,
+        spec: finalSpec,
         project: project.id,
         models: effective.map((p) => p.id),
         consent,
         sharedDigest: preview.digest,
       })
-      close()
+      switchPanel('')
     } catch (error) {
       setPreview(undefined)
       setIssue(error instanceof Error ? error.message : '无法发起任务')
     } finally {
+      pending.current = false
       submit(false)
     }
   }
   function flip(p: Profile) {
+    if (pending.current) return
     const ids = chosen ?? enabled.map((m) => m.id)
     choose(ids.includes(p.id) ? ids.filter((id) => id !== p.id) : [...ids, p.id])
     allow(false)
@@ -165,13 +278,28 @@ export function Compose({
     <div className="compose">
       <div className="intro">
         <div>
-          <h1>{spec.reference ? '继续协作' : '新建团队任务'}</h1>
-          <p role="status">{ready.length ? '团队会根据目标自动分工、协作并审核成果。' : hint}</p>
+          <h1>{spec.reference ? '继续协作' : '新建任务'}</h1>
+          {!ready.length && <p role="status">{hint}</p>}
+          {backup && !spec.goal && !spec.reference && (
+            <button
+              className="bare undo-draft"
+              onClick={() => {
+                set({ ...backup.spec, budget: 0, mode: 'guided' })
+                enterBudget('')
+                choose(backup.models)
+                stash(undefined)
+                switchPanel('')
+                focusGoal()
+              }}
+            >
+              恢复上一份草稿
+            </button>
+          )}
         </div>
         {ready.length > 0 ? (
           <button
             className="connection-state healthy"
-            onClick={config}
+            onClick={() => config()}
             title={loggedIn ? login : undefined}
           >
             <i />
@@ -185,7 +313,7 @@ export function Compose({
           </button>
         ) : null}
       </div>
-      <div className="composer">
+      <div className="composer" aria-busy={submitting}>
         {spec.reference && (
           <div className="reference row">
             <button className="bare" onClick={() => open('reference')}>
@@ -202,18 +330,29 @@ export function Compose({
           </div>
         )}
         <textarea
+          ref={textarea}
+          readOnly={submitting}
           autoFocus
           aria-label="任务目标"
           placeholder={
-            spec.reference ? '说明下一步要补充、检查或修改的内容…' : '描述要交付的成果、约束和验收条件…'
+            spec.reference
+              ? '说明下一步要补充、检查或修改的内容…'
+              : '写下想完成的事，团队会自动分工、协作和审核…'
           }
           value={spec.goal}
           maxLength={6000}
-          onChange={(e) => setSpec({ goal: e.target.value })}
+          onChange={(e) => editGoal(e.target.value)}
           onKeyDown={(e) => {
-            if (e.ctrlKey && e.key === 'Enter' && canContinue && !e.nativeEvent.isComposing) {
+            if (
+              (e.ctrlKey || e.metaKey) &&
+              e.key === 'Enter' &&
+              canContinue &&
+              !modal &&
+              !e.nativeEvent.isComposing &&
+              !e.repeat
+            ) {
               e.preventDefault()
-              open('confirm')
+              void begin()
             }
           }}
         />
@@ -222,7 +361,10 @@ export function Compose({
             {spec.selected.map((path) => (
               <button
                 key={path}
-                onClick={() => setSpec({ selected: spec.selected.filter((x) => x !== path) })}
+                onClick={() => {
+                  setSpec({ selected: spec.selected.filter((x) => x !== path) })
+                  switchPanel('')
+                }}
               >
                 <FileText />
                 {path} ×
@@ -231,19 +373,27 @@ export function Compose({
           </div>
         )}
         <div className="row compose-tools">
-          <button className="bare" onClick={() => open('files')}>
+          <button className="bare" aria-expanded={modal === 'files'} onClick={() => open('files')}>
             <Paperclip />
             共享文件
           </button>
-          <button className="bare" onClick={() => open('options')}>
+          <button
+            className="bare"
+            aria-expanded={modal === 'mode' || modal === 'options'}
+            onClick={() => open('mode')}
+          >
             <ShieldCheck />
             {spec.allowFiles ? (spec.mode === 'auto' ? '全自主' : '半自主') : '只读'}
             <ChevronDown size={13} />
           </button>
           {ready.length > 0 && (
-            <button className="bare model-pick" onClick={() => open('models')}>
+            <button
+              className="bare model-pick"
+              aria-expanded={modal === 'models'}
+              onClick={() => open('models')}
+            >
               <Layers3 />
-              <span>
+              <span title={effective.map(modelName).join('、')}>
                 {effective.length === 1
                   ? modelName(effective[0])
                   : effective.length
@@ -257,25 +407,39 @@ export function Compose({
           {ready.length > 0 ? (
             <button
               className="primary"
-              disabled={!canContinue}
-              title="Ctrl + Enter"
-              onClick={() => open('confirm')}
+              disabled={
+                !canContinue ||
+                !team.ready ||
+                submitting ||
+                modal === 'confirm' ||
+                modal === 'team' ||
+                modal === 'memory'
+              }
+              title={quick && !modal ? '直接运行 · Ctrl + Enter' : '在当前页核对 · Ctrl + Enter'}
+              aria-label="启动团队"
+              onClick={() => void begin()}
             >
-              启动团队 <ArrowUpRight />
+              {submitting ? '正在启动…' : quick && !modal ? '启动团队' : '核对并启动'} <ArrowUpRight />
             </button>
           ) : setup && direct ? (
             <CodexAction s={s} p={setup} />
           ) : (
-            <button className="primary" onClick={config}>
-              配置连接 <ArrowRight />
+            <button className="primary" onClick={() => config(!s.profiles.length)}>
+              {s.profiles.length ? '配置连接' : '添加模型'} <ArrowRight />
             </button>
           )}
         </div>
       </div>
       <div className="row summary">
         <button className="bare" onClick={() => open('options')} aria-label="运行限制">
-          最多 {spec.calls} 次调用 · {spec.parallel} 项并行 ·{' '}
-          {localMode ? '仅限本地' : spec.budget ? 'API 上限 $' + spec.budget : 'API 关闭'}
+          {spec.calls} 次调用 · {spec.parallel} 项并行
+          {localMode
+            ? ' · 仅限本地'
+            : hasPaid
+              ? spec.budget
+                ? ' · API $' + moneyText(spec.budget)
+                : ' · API 关闭'
+              : ''}
           <ChevronDown size={13} />
         </button>
         {(notes.length > 0 || outdated) && (
@@ -292,9 +456,33 @@ export function Compose({
           </button>
         )}
         <div className="fill" />
-        <small>{spec.goal.length.toLocaleString()} / 6,000</small>
+
+        {spec.goal.length > 5000 && <small>{spec.goal.length.toLocaleString()} / 6,000</small>}
+        {canContinue && modal !== 'confirm' && (
+          <button
+            className="bare review-link"
+            onClick={review}
+            disabled={!team.ready || modal === 'team' || modal === 'memory'}
+            aria-label="核对本轮"
+          >
+            <ShieldCheck size={14} />
+            {quick ? (spec.allowFiles ? '写入需确认' : '只读') : '核对范围'}
+            <ChevronDown size={13} />
+          </button>
+        )}
       </div>
-      {ready.length > 0 && !effective.length && (
+
+      {failure && (
+        <div className="notice preview-issue" role="alert">
+          <span>{failure}</span>
+          <button onClick={review}>查看并核对</button>
+        </div>
+      )}
+      {rule && !modal && <p className="inline-rule">{ruleLabel(rule)}</p>}
+      {!localMode && hasPaid && (budgetOnly || !budgetValid) && !modal && (
+        <Budget value={budget} change={changeBudget} />
+      )}
+      {ready.length > 0 && !effective.length && !(budgetOnly && !spec.budget && !localMode) && (
         <div className="notice">
           {!selected.length
             ? prior
@@ -308,13 +496,20 @@ export function Compose({
           ) : null}
         </div>
       )}
-      {effective.length > 0 && (
+      {effective.length > 0 && (!modal || modal === 'team') && (
         <div className="roster-section">
           <div className="row section-label">
             <h3>本轮团队</h3>
-            <span /> <small>{effective.length > 1 ? '选择角色与模型' : '调整角色范围'}</small>
+            <span /> <small>按目标自动分工</small>
           </div>
-          <Roster s={s} models={effective} spec={spec} select={setSpec} />
+          <Roster
+            open={modal === 'team'}
+            setOpen={(show) => open(show ? 'team' : '')}
+            s={s}
+            models={effective}
+            spec={spec}
+            select={setSpec}
+          />
         </div>
       )}
       {effective.length > 0 && !team.ready && (
@@ -328,33 +523,38 @@ export function Compose({
               : '分工缺少匹配模型。请在「本轮团队」重新选择，或检查连接和预算。'}
         </p>
       )}
-      <div className="examples">
-        <div className="row section-label">
-          <h3>任务模板</h3>
-          <span />
+      {!modal && !spec.goal && !spec.reference && (
+        <div className="examples">
+          <div className="row section-label">
+            <h3>任务模板</h3>
+            <span />
+          </div>
+          <div className="example-list">
+            {examples.map(([name, text, Icon, desc], i) => (
+              <button
+                key={name}
+                className="example"
+                title={text}
+                onClick={() => {
+                  setSpec({ goal: text, allowFiles: i !== 1, mode: 'guided' })
+                  focusGoal()
+                }}
+              >
+                <i>
+                  <Icon />
+                </i>
+                <span>
+                  <strong>{name}</strong>
+                  <small>{desc}</small>
+                </span>
+                <Plus />
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="example-list">
-          {examples.map(([name, text, Icon, desc], i) => (
-            <button
-              key={name}
-              className="example"
-              title={text}
-              onClick={() => setSpec({ goal: text, allowFiles: i !== 1, mode: 'guided' })}
-            >
-              <i>
-                <Icon />
-              </i>
-              <span>
-                <strong>{name}</strong>
-                <small>{desc}</small>
-              </span>
-              <Plus />
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
       {modal === 'reference' && spec.reference && (
-        <Modal name="上轮交付引用" close={close}>
+        <TaskPanel name="上轮交付引用" close={close}>
           <p>只会把以下文字发给本轮授权的模型。长结果仅引用前 5,000 个字符。</p>
           <div className="excerpt">{spec.reference.text}</div>
           <div className="row end">
@@ -370,12 +570,17 @@ export function Compose({
               保留
             </button>
           </div>
-        </Modal>
+        </TaskPanel>
       )}
       {modal === 'files' && (
-        <Modal name="选择共享文件" close={close}>
+        <TaskPanel name="选择共享文件" close={close}>
           <p>仅选中的 UTF-8 文本会发送给候选模型，并允许提出覆盖申请。最多 30 份，共 26,000 字符。</p>
-          <input placeholder="按路径筛选" value={query} onChange={(e) => filter(e.target.value)} />
+          <input
+            data-focus
+            placeholder="按路径筛选"
+            value={query}
+            onChange={(e) => filter(e.target.value)}
+          />
           <div className="filelist">
             {!files
               ? '正在读取…'
@@ -407,124 +612,132 @@ export function Compose({
               确定 · {spec.selected.length}
             </button>
           </div>
-        </Modal>
+        </TaskPanel>
       )}
       {modal === 'memory' && <MemoryPicker p={project} spec={spec} save={setSpec} close={close} />}
-      {modal === 'options' && (
-        <Modal name="权限与运行限制" close={close}>
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={spec.allowFiles}
-              onChange={(e) => setSpec({ allowFiles: e.target.checked })}
-            />
-            允许提出文件改动
-          </label>
-          {spec.allowFiles && (
+      {(modal === 'options' || modal === 'mode') && (
+        <TaskPanel name={modal === 'mode' ? '文件权限' : '权限与运行限制'} close={close}>
+          <div className="row modes permission-choices">
+            {(
+              [
+                ['read', '只读'],
+                ['guided', '半自主'],
+                ['auto', '全自主'],
+              ] as const
+            ).map(([id, label]) => {
+              const active = spec.allowFiles ? spec.mode === id : id === 'read'
+              return (
+                <button
+                  key={id}
+                  aria-pressed={active}
+                  className={active ? 'active' : ''}
+                  onClick={() => {
+                    setSpec({ allowFiles: id !== 'read', mode: id === 'auto' ? 'auto' : 'guided' })
+                    if (modal === 'mode') close()
+                  }}
+                >
+                  {active && <Check />}
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+          {modal === 'mode' ? (
             <>
-              <div className="row modes">
-                {(['guided', 'auto'] as const).map((m) => (
-                  <button
-                    key={m}
-                    className={spec.mode === m ? 'active' : ''}
-                    onClick={() => setSpec({ mode: m })}
-                  >
-                    {spec.mode === m && <Check />}
-                    {m === 'guided' ? '半自主' : '全自主'}
-                  </button>
-                ))}
-              </div>
               <p>
-                {spec.mode === 'guided'
-                  ? '每次写入前都需要你确认。'
-                  : '仅自动写入经过审核的低风险新文本。代码、覆盖和其他高风险改动仍需审批。'}
+                只读仅生成答复。半自主会在写入前等你确认。全自主可写入审核过的低风险新文本，覆盖和代码改动仍需审批。
               </p>
-              <label>
-                写入子目录
+              <div className="row end">
+                <button className="bare" onClick={() => open('options')}>
+                  更多设置 <ArrowRight />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>
+                {!spec.allowFiles
+                  ? '本轮只返回结果，不写入文件。'
+                  : spec.mode === 'guided'
+                    ? '所有改动都需要你批准。'
+                    : '仅自动写入审核过的低风险新文本。代码和覆盖仍需审批。'}
+              </p>
+              {spec.allowFiles && (
+                <label>
+                  写入子目录
+                  <input
+                    value={spec.folder}
+                    onChange={(e) => setSpec({ folder: e.target.value })}
+                    placeholder="例如 docs，留空表示整个项目"
+                  />
+                </label>
+              )}
+              <label className="row">
                 <input
-                  value={spec.folder}
-                  onChange={(e) => setSpec({ folder: e.target.value })}
-                  placeholder="例如 docs，留空表示整个项目"
+                  type="checkbox"
+                  checked={spec.useMemory}
+                  onChange={(e) =>
+                    setSpec({
+                      useMemory: e.target.checked,
+                      smartMemory: spec.memoryIds?.length ? spec.smartMemory : true,
+                      memoryIds: spec.memoryIds?.length ? spec.memoryIds : undefined,
+                    })
+                  }
                 />
+                共享已保存的项目记忆
               </label>
+              {notes.length > 0 && (
+                <button className="bare memory-link" onClick={() => open('memory')}>
+                  选择共享条目 · {selectedNotes.length} / {notes.length}
+                </button>
+              )}
+              <div className="formgrid">
+                <label>
+                  最多并行任务
+                  <input
+                    type="number"
+                    min="1"
+                    max="4"
+                    value={spec.parallel}
+                    onChange={(e) => setSpec({ parallel: +e.target.value })}
+                  />
+                </label>
+                <label>
+                  调用上限（含重试）
+                  <input
+                    type="number"
+                    min="3"
+                    max="40"
+                    value={spec.calls}
+                    onChange={(e) => setSpec({ calls: +e.target.value })}
+                  />
+                </label>
+              </div>
+              <label>
+                单次模型调用超时
+                <select
+                  value={spec.timeoutMinutes ?? 4}
+                  onChange={(e) =>
+                    setSpec({ timeoutMinutes: Number(e.target.value) as RequestSpec['timeoutMinutes'] })
+                  }
+                >
+                  <option value="4">4 分钟（默认）</option>
+                  <option value="10">10 分钟</option>
+                  <option value="20">20 分钟</option>
+                </select>
+              </label>
+              {hasPaid && !localMode && <Budget value={budget} change={changeBudget} />}
+              <div className="row end">
+                <button className="primary" disabled={!budgetValid} onClick={close}>
+                  完成
+                </button>
+              </div>
             </>
           )}
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={spec.useMemory}
-              onChange={(e) =>
-                setSpec({
-                  useMemory: e.target.checked,
-                  smartMemory: spec.memoryIds?.length ? spec.smartMemory : true,
-                  memoryIds: spec.memoryIds?.length ? spec.memoryIds : undefined,
-                })
-              }
-            />
-            共享已保存的项目记忆
-          </label>
-          {notes.length > 0 && (
-            <button className="bare memory-link" onClick={() => open('memory')}>
-              选择共享条目 · {selectedNotes.length} / {notes.length}
-            </button>
-          )}
-          <div className="formgrid">
-            <label>
-              最多并行任务
-              <input
-                type="number"
-                min="1"
-                max="4"
-                value={spec.parallel}
-                onChange={(e) => setSpec({ parallel: +e.target.value })}
-              />
-            </label>
-            <label>
-              调用上限（含重试）
-              <input
-                type="number"
-                min="3"
-                max="40"
-                value={spec.calls}
-                onChange={(e) => setSpec({ calls: +e.target.value })}
-              />
-            </label>
-          </div>
-          <label>
-            单次模型调用超时
-            <select
-              value={spec.timeoutMinutes ?? 4}
-              onChange={(e) =>
-                setSpec({ timeoutMinutes: Number(e.target.value) as RequestSpec['timeoutMinutes'] })
-              }
-            >
-              <option value="4">4 分钟（默认）</option>
-              <option value="10">10 分钟</option>
-              <option value="20">20 分钟</option>
-            </select>
-          </label>
-          <label>
-            本轮 API 预算（美元）
-            <input
-              type="number"
-              min="0"
-              max="10000"
-              step="0.1"
-              value={spec.budget}
-              onChange={(e) => setSpec({ budget: +e.target.value })}
-            />
-          </label>
-          <p>
-            0 禁用付费
-            API。按你填写的单价预留并核算，实际账单以厂商为准。订阅和本地运行仅受次数上限约束。
-          </p>
-          <button className="primary right" onClick={close}>
-            完成
-          </button>
-        </Modal>
+        </TaskPanel>
       )}
       {(modal === 'models' || modal === 'confirm') && (
-        <Modal name={modal === 'confirm' ? '确认本轮授权' : '本轮候选模型'} close={close}>
+        <TaskPanel name={modal === 'confirm' ? '确认本轮授权' : '本轮候选模型'} close={close}>
           <div className={modal === 'confirm' ? 'auth-columns' : 'model-scope'}>
             {modal === 'confirm' && (
               <div className="auth-project">
@@ -532,7 +745,7 @@ export function Compose({
                   <FileText size={16} />
                   {project.name}
                 </h3>
-                <p className="wrap">{spec.goal.trim()}</p>
+                <p className="wrap auth-goal">{spec.goal.trim()}</p>
                 {spec.reference && (
                   <details>
                     <summary>共享上轮交付 · {spec.reference.text.length} 字符</summary>
@@ -580,21 +793,27 @@ export function Compose({
                   本轮模型 · 已选 {effective.length} 个
                 </h3>
               )}
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={localMode}
-                  onChange={(e) => {
-                    setSpec({ localOnly: e.target.checked })
-                    allow(false)
-                  }}
-                />
-                仅限本地，关闭本轮所有外部 API 和订阅工具
-              </label>
+              {modal === 'models' && hasPaid && !localMode && (
+                <Budget value={budget} change={changeBudget} />
+              )}
+              {(localMode || ready.some((p) => p.provider === 'ollama')) && (
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={localMode}
+                    onChange={(e) => {
+                      if (e.target.checked) changeBudget('')
+                      setSpec({ localOnly: e.target.checked })
+                      allow(false)
+                    }}
+                  />
+                  仅限本地，停用外部连接
+                </label>
+              )}
               <p>
                 {localMode
                   ? '仅使用本机 Ollama。请确认守护进程受信任且已关闭云端功能。'
-                  : '任务内容、所选文件和团队回复会按需发送给勾选的模型，包括失败后的备选模型。'}
+                  : '勾选的模型及备选模型可接收目标、共享内容和团队回复。'}
               </p>
               {spec.independentReview && (
                 <p className={team.reviewer ? 'scope-review' : 'notice'}>
@@ -603,7 +822,9 @@ export function Compose({
                     : '跨服务商审核需要两组不同的可用连接。请调整本轮团队。'}
                 </p>
               )}
-              {prior && <small>已沿用上一轮的连接范围。若需新增连接，请在这里勾选。</small>}
+              {prior && lastFresh.current === 0 && (
+                <small>已沿用上一轮的连接范围。若需新增连接，请在这里勾选。</small>
+              )}
               {!!spec.assignments?.length && (
                 <div className="pin-summary">
                   <strong>本轮指定模型</strong>
@@ -618,7 +839,7 @@ export function Compose({
                   })}
                 </div>
               )}
-              {enabled.map((p) => (
+              {(modal === 'confirm' ? ready : enabled).map((p) => (
                 <label key={p.id} className="row modelline">
                   <input
                     type="checkbox"
@@ -663,7 +884,7 @@ export function Compose({
                 {spec.calls} 次调用上限，{spec.parallel} 个并行任务，单次超时 {spec.timeoutMinutes ?? 4}{' '}
                 分钟。
                 {hasApi && spec.budget
-                  ? 'API 预算 $' + spec.budget + '，为估算控制。'
+                  ? 'API 预算 $' + moneyText(spec.budget) + '，按模型单价估算。'
                   : '不使用付费 API。'}
               </p>
               {modal === 'confirm' && !team.ready && (
@@ -680,6 +901,11 @@ export function Compose({
             </div>
           )}
           <div className="row end">
+            {modal === 'models' && (
+              <button className="bare" onClick={() => config(true)}>
+                添加模型
+              </button>
+            )}
             <button onClick={() => open('options')}>调整限制</button>
             {modal === 'confirm' ? (
               <button
@@ -690,12 +916,12 @@ export function Compose({
                 确认并运行
               </button>
             ) : (
-              <button className="primary" onClick={close}>
+              <button className="primary" disabled={!budgetValid} onClick={close}>
                 完成
               </button>
             )}
           </div>
-        </Modal>
+        </TaskPanel>
       )}
     </div>
   )

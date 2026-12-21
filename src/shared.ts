@@ -15,6 +15,7 @@ export const services = {
   qwen: ['Qwen', 'api', 'chat', 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions'],
   claude: ['Claude', 'api', 'messages', 'https://api.anthropic.com/v1/messages'],
   gemini: ['Gemini', 'api', 'gemini', 'https://generativelanguage.googleapis.com/v1beta/models/'],
+  openrouter: ['OpenRouter', 'api', 'chat', 'https://openrouter.ai/api/v1/chat/completions'],
   ollama: ['Ollama', 'local', 'ollama', 'http://127.0.0.1:11434/api/chat'],
   compatible: ['OpenAI Compatible', 'api', 'chat', ''],
 } as const
@@ -38,6 +39,7 @@ export const localReady = '本地模型可用'
 export const portNumber = z.number().int().min(1024).max(65535)
 export function available(p: Profile, status: string | undefined) {
   if (!p.enabled || !status) return false
+  if (services[p.provider][1] === 'api' && !hasRates(p)) return false
   if (p.provider === 'codex') return status === codexReady
   if (p.provider === 'ollama') return status === localReady
   if (p.provider === 'claudePlan') return status === claudeReady
@@ -55,7 +57,24 @@ export const labels = {
 }
 export const difficulty = z.union([z.literal(1), z.literal(2), z.literal(3)])
 export type Level = z.infer<typeof difficulty>
-const price = z.number().positive().max(1e5).nullable()
+const rate = z.number().nonnegative().max(1e5)
+const price = rate.nullable()
+const pricing = z.object({
+  source: z.enum(['official', 'models.dev', 'openrouter']),
+  asOf: z.iso.date(),
+  bands: z
+    .array(
+      z.object({
+        from: z.number().int().positive().max(10_000_000),
+        input: rate.positive(),
+        output: rate.positive(),
+      }),
+    )
+    .max(4)
+    .refine((bands) => bands.every((band, index) => !index || band.from > bands[index - 1].from))
+    .optional(),
+})
+export type Pricing = z.infer<typeof pricing>
 export const profileSchema = z.object({
   id: z.string().uuid(),
   provider: z.enum(Object.keys(services) as [Provider, ...Provider[]]),
@@ -69,6 +88,7 @@ export const profileSchema = z.object({
   enabled: z.boolean(),
   input: price,
   output: price,
+  pricing: pricing.optional(),
   endpoint: z.string().max(400).default(''),
   localPort: portNumber.optional(),
   localThreads: z.number().int().min(1).max(64).optional(),
@@ -76,6 +96,17 @@ export const profileSchema = z.object({
   separateLogin: z.boolean().optional(),
 })
 export type Profile = z.infer<typeof profileSchema>
+export function hasRates(p: Profile) {
+  if (p.input == null || p.output == null) return false
+  if (p.input > 0 && p.output > 0) return true
+  // Only a verified free API route may have zero rates. Budget consent still applies.
+  return (
+    p.input === 0 &&
+    p.output === 0 &&
+    ((p.provider === 'glm' && p.model === 'glm-4.7-flash') ||
+      (p.provider === 'openrouter' && p.model.endsWith(':free') && p.pricing?.source === 'openrouter'))
+  )
+}
 export function modelName(p: Profile) {
   if (p.provider === 'codex') {
     return 'Codex CLI / ' + (p.model || 'ChatGPT') + (p.separateLogin ? ' · 独立登录' : '')
@@ -238,7 +269,7 @@ export function eligibleRoles(
           p.skills.includes(r.skill) &&
           (!r.pin || r.pin === p.id) &&
           (!spec.localOnly || services[p.provider][1] === 'local') &&
-          (services[p.provider][1] !== 'api' || spec.budget > 0),
+          (services[p.provider][1] !== 'api' || (spec.budget > 0 && hasRates(p))),
       ),
   )
 }
@@ -468,6 +499,7 @@ export function referenceFrom(run: Run) {
 }
 export interface Snapshot {
   theme?: 'light' | 'dark'
+  autoPrices?: boolean
   projects: Project[]
   projectId: string
   profiles: Profile[]

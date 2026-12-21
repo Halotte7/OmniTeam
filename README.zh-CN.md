@@ -2,7 +2,7 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [观看 87 秒演示](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
+[English](README.md) · [Windows 下载](https://github.com/Halotte7/OmniTeam/releases) · [看 0.6 上手演示](docs/media/quick-start.mp4) · [多轮协商实录](docs/media/OmniTeam-demo.mp4) · [安装配置](docs/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md)
 
 给出目标，选定团队能读取的文件和能使用的模型，OmniTeam 就会在桌面上组织一次协作。负责人拆解任务，成员并行起草、交换结果，审核员检查合并稿。你可以跟踪每次交接，在文件进入项目之前逐行核对差异。
 
@@ -10,18 +10,26 @@
 
 ## 第一次使用
 
-1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.5.0/OmniTeam-0.5.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.5.0/OmniTeam-0.5.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
-2. 在「模型连接」使用 [Codex 官方 ChatGPT 登录](https://developers.openai.com/codex/auth/)，或添加本机 Ollama 模型。也可填写自己的 API Key 和当前单价，再设置正数预算。付费 API 默认关闭。
-3. 在左上角新建空项目，选择「并行创作」示例。点击「启动团队」，核对候选模型、共享内容、调用次数和预算。
-4. 打开「悬浮挂件」查看分工和消息。在「文件变更」核对完整提案，再批准或拒绝。只需要分析时，可在「半自主」菜单关闭文件改动。
+1. 下载 [Windows x64 安装包](https://github.com/Halotte7/OmniTeam/releases/download/v0.6.0/OmniTeam-0.6.0-Setup-x64.exe)，建议使用默认的当前用户目录。也可以将 [便携 ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.6.0/OmniTeam-0.6.0-Windows-x64.zip) 完整解压。先核对 SHA‑256。预览版尚未做代码签名。运行 `OmniTeam.exe`，系统需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+2. **ChatGPT 订阅**可直接复用本机 [Codex 官方登录](https://developers.openai.com/codex/auth/)。在空白项目里写下目标，例如“请为图书馆写一句欢迎词”。只用一个已登录的 Codex、没有共享内容时，点「启动团队」即可。订阅会消耗套餐用量，页面不要求输入单价或 API 预算。
+3. **使用 API** 时，点「模型连接 → 添加模型」，直接搜 `DeepSeek`、`通义千问` 或 `4o mini`。选中型号后核对服务商和自动匹配的价格，再输入密钥。本轮选好预算后再确认执行。也可选择「本地」，自动查找已安装的 Ollama 模型。
+4. 选择「共享文件」或「半自主」，直接在任务下方调整。共享文件、记忆、多个候选模型或付费 API 都会展开核对区。打开「悬浮挂件」查看分工，在「文件变更」核对完整提案并批准或拒绝。
 
 **双击即可启动**。安装包内置运行时，已登录 ChatGPT 的官方 Codex CLI 会被自动识别。首次使用可在「模型连接」里完成登录，再选择「试运行」发起一次真实订阅验证。点击「查询额度」可查看官方返回的用量窗口。如果 Codex 登录目录受限，先使用默认安装位置。仍受限时可选择独立登录。[查看常见问题](docs/INSTALL.md#troubleshooting)
+
+## 从模型搜索到启动任务
+
+![在 Windows 上选择 DeepSeek 后自动填入输入和输出价格](docs/media/model-pricing.png)
+
+[价格来源与边界](docs/PRICING.md) · [小数输入](docs/media/model-decimal.png) · [任务工作台](docs/media/quick-workspace.png) · [订阅实测结果](docs/media/quick-result.png)
+
+内置 8 家服务的 71 个型号。联网目录可补充缺价的型号，无法核对的连接可以先保存，暂不分配任务。使用自定义报价时可以直接输入 `0.035`。旧版价格保留，可从「核对价格」比较并采用目录价。
 
 ## 给出目标之后，团队怎么协作？
 
 在新项目里选「核对争议」，保留「自动组队」。原始电表是 1875 Wh，旧汇总误写成 1875 kWh，草稿又先舍入再计费。交付一份不超过 100 字的 `meter.txt` 公示，授权页会显示「本机核验」。单价为每千瓦时 1.20 元，按未舍入的电量计费，正确结果应为展示 **1.88 kWh**、收费 **2.25 元**。证据充分时可以直接交付，存在分歧时再协商。
 
-| 0.5 版 | 你能看到和控制的内容 |
+| 0.6 版 | 你能看到和控制的内容 |
 | --- | --- |
 | 谁决定找谁讨论？ | 成员根据职责和争议自行选择提问对象，可追问、转询第三人，负责人修订时也能再核实。每个子任务和每次修订默认最多 3 轮，在「本轮团队」可设为 0–4 轮。每轮多用 2 次调用，计入总上限。 |
 | 对方没能作答怎么办？ | 逐字复述原题的答复无法通过校验。可选咨询未收到有效答复时，系统标明“未答复”，由提问者决定改问别人或说明限制。审核员会看到相关证据和缺口。 |
@@ -42,6 +50,7 @@
 
 ## 桌面操作
 
+- **任务就地调整**　`Ctrl + N` 新建，`Ctrl + Enter` 执行当前主按钮。切到连接管理再返回仍保留草稿。误点新建可恢复上一份草稿，重新选择预算和自动写入权限。
 - **按任务组队**。点击「本轮团队」限定可参与的成员。在「任务分工」里查看每项工作的依赖、耗时和回执，点进对应的交接记录。
 - **接续工作**。用 `Ctrl + K` 搜索项目内的任务目标或交付结果。选中已完成的任务后点击「继续协作」，下一轮可引用上次的审核结果，默认不带文件、项目记忆或 API 预算。
 - **深浅色界面**。导航栏底部可以切换主题。窗口变窄时，侧边栏收起，任务输入、模型和权限保持在一处。
@@ -51,7 +60,7 @@
 ## 工作方式
 
 - **动态组队**。内置负责人、架构师、研究员、开发者、分析师、设计师、审核员。职责可调整，可添加角色，也能为每个角色指定模型。
-- **模型路由**。能力标签和 L1–L3 等级由你配置。系统结合任务难度、历史成功率、延迟、成本和可用性选择模型。失败时可重试或更换本轮授权的候选连接。
+- **模型路由**。目录为常用型号预设 L1–L3 等级，可在高级设置调整等级和职责。系统结合任务难度、历史成功率、延迟、成本和可用性选择模型。失败时可重试或更换本轮授权的候选连接。
 - **真实交接**。负责人生成有依赖关系的计划。独立任务并行执行，有依赖的任务接收上游报告和草稿。同名文件有不同方案时进入仲裁，审核员最多要求两轮修订。若明确限定单个文本文件的字数，授权页会标明可本机核验的限制。两类修订合计最多三轮。仍可在高级选项里指定一次成员问答。
 - **跨服务商独立审核**。可为审核员保留一个已知服务商组，其他角色及其重试不会进入该组。OpenAI 和 Codex 属于同组，所有本机 Ollama 连接同属另一组。自定义网关不参与该模式。
 - **项目隔离**。仅共享你选中的 UTF-8 文本和授权的项目记忆。私有 Git 仓库保存快照和工作树分支，原项目的暂存区保持不变。默认写入前审批。全自主模式仅允许自动投递低风险的新文本，覆盖、代码和配置仍需确认。
@@ -62,7 +71,7 @@
 | --- | --- | --- |
 | Codex CLI | 官方 ChatGPT 登录，只读临时执行 | 直接启动正式版 EXE 完成订阅试运行、额度查询、并行任务和审批写入 |
 | Ollama | 回环地址、本地模型、JSON 结构约束 | Qwen2.5 1.5B 已在 Windows 原生桌面实测，也完成了与 Codex 的跨模型交接 |
-| OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini | 独立 HTTP 适配器，支持自定义兼容 HTTPS 地址 | 已做本地接口契约测试，未使用付费密钥实测 |
+| OpenAI、DeepSeek、GLM、Kimi、MiniMax、Qwen、Claude、Gemini、OpenRouter | 独立 HTTP 适配器，支持自定义兼容 HTTPS 地址 | 实测读取 OpenRouter 和 Models.dev 公开目录。厂商账号列表与推理用接口契约测试，未使用付费密钥 |
 | Kimi Code、Zcode | 实验性官方 CLI 接入，需自行确认套餐与扩展权限 | Kimi Code 2.9.1 和 ZCode CLI 0.18.0 已用本地测试服务验证无工具请求，未验证真实套餐 |
 | Claude Code | 独立的官方套餐登录通道和 API Key 通道，限制工具和扩展 | 已测 CLI 参数和未登录拦截，未使用真实套餐或付费密钥 |
 
@@ -78,7 +87,7 @@ npm test
 npm start
 ```
 
-`npm run smoke` 构建测试版并使用隔离服务验证双窗口。之后可运行 `npm run verify:monitor`、`npm run verify:workflow`、`npm run verify:continuity`、`npm run verify:restart` 和 `npm run verify:soak` 检查挂件、记忆、中断恢复和满负载调度，无需模型凭据。`npm run dist` 在 `release/` 生成安装包、便携 ZIP 和校验值。第一次 Windows 构建会下载已固定校验值的 Node.js 和 WebView2 SDK。其他平台可从源码试用实验性 Electron 入口。
+`npm run smoke` 构建测试版并使用隔离服务验证双窗口。`npm run verify:connections` 和 `npm run verify:quick-start` 验证模型设置和快捷启动。还可运行 `npm run verify:monitor`、`npm run verify:workflow`、`npm run verify:continuity`、`npm run verify:restart` 和 `npm run verify:soak` 检查挂件、记忆、中断恢复和满负载调度，无需模型凭据。`npm run dist` 在 `release/` 生成安装包、便携 ZIP 和校验值。第一次 Windows 构建会下载已固定校验值的 Node.js 和 WebView2 SDK。其他平台可从源码试用实验性 Electron 入口。
 
 [安装与配置](docs/INSTALL.md) · [架构](docs/ARCHITECTURE.md) · [安全边界](SECURITY.md) · [参与贡献](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 

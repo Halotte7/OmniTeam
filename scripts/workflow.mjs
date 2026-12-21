@@ -115,7 +115,7 @@ try {
   })
   await waitState(page, (s) => s.status[model] === '本地模型可用')
   await page.getByRole('button', { name: /核对争议/ }).click()
-  await click('启动团队')
+  await click('核对本轮')
   await dialog.getByText(/本机核验 · meter\.txt 最多 100 个非空白字符/).waitFor()
   await sizes('template')
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()

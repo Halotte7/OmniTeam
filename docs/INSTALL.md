@@ -7,20 +7,22 @@
 推荐使用更新后的 Windows 11 x64，已验证环境为 Windows 11。安装程序允许 Windows 10 及以上版本。应用依赖当前用户可用的 [.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework) 和 [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如希望保存 Git 历史，请安装 [Git for Windows](https://git-scm.com/download/win)。没有 Git 时，每份稿件保存在独立目录。
 
 1. 从 [GitHub Releases](https://github.com/Halotte7/OmniTeam/releases) 获取一个 Windows 构建和 `SHA256SUMS.txt`。预览版未签名。使用 PowerShell 核对文件，结果应与同版本清单一致。若不一致请不要运行。
-2. 运行 `OmniTeam-0.5.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.5.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
+2. 运行 `OmniTeam-0.6.0-Setup-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\OmniTeam`。也可以将 `OmniTeam-0.6.0-Windows-x64.zip` **整个目录**解压到可写位置。不能单独复制主程序。
 3. 选中桌面快捷方式选项，也可以从开始菜单打开。双击 `OmniTeam.exe` 即可，应用已带 Node.js 运行时。请保留同目录的 `runtime`、`ui`、`worker.cjs` 等文件。
 4. 首次进入时打开「模型连接」。只配置你愿意分享内容的服务。不需要账户的本地方案见下文。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.5.0-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\OmniTeam-0.5.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.6.0-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\OmniTeam-0.6.0-Windows-x64.zip
 ```
 
 The installer and ZIP share the same per-user data. The portable ZIP refers to the program files. It still saves data under Local AppData. The installer supports `/STANDALONE=1` to skip the uninstall registry entry and shortcuts, while retaining an uninstaller inside the chosen folder. This mode has been tested in an isolated directory. The standard per-user installer was also tested with its Start menu and optional desktop shortcuts. Both launch the native EXE directly.
 
-### 从 0.2、0.3 或 0.4 升级
+### 从 0.2 至 0.5 升级
 
 先完成或停止正在运行的任务，备份重要项目，关闭主窗口，再运行新版安装包，沿用原安装位置。应用数据独立保存在 `%LOCALAPPDATA%\OmniTeam\data`。已验证旧版待审批任务能保留，升级不会代你同意写入。没有写后核对时间的旧记录可以打开「交付结果 → 核对现状」检查当前内容。0.3 及更早版本的任务没有保存分步记录，无法从断点继续。0.4 的已保存进度沿用原问答协议和授权，升级不会自动给旧任务增加协商轮次。
+
+0.6 保留已有模型的填写值。旧版如果曾把小数录成整数，请在「模型连接」检查显示的输入价和输出价。点「核对价格 → 应用目录价」，核实后保存。使用折扣套餐的用户可直接保留自定义报价。
 
 Open the new installer with the old workspace closed. Keep the same install directory. A second launch restores the existing window. If you close it during a task, the Windows host asks whether to stop and quit. Choose **否** to minimize and keep working, or **取消** to stay in the workspace.
 
@@ -49,8 +51,8 @@ OmniTeam uses [official authentication](https://developers.openai.com/codex/auth
 
 安装未修改的 [官方 Claude Code](https://code.claude.com/docs/en/quickstart)。在添加模型时选择所需通道。
 
-- 「订阅 CLI → Claude Code」使用 `claude auth login` 和 `claude auth status`。要求当前版本支持 `--safe-mode`、`--restricted` 和结构化的认证状态。应用只接受能确认的一方 Claude 套餐，会拒绝 API Key、外部令牌、第三方网关和未知状态。子进程不继承 API 密钥。若账户开启了额外付费额度，请先检查厂商的消费设置。
-- 「API → Claude Code (API)」要求单独设置 API Key、模型 ID、价格和预算。自动执行使用 `--bare`。直接使用 Messages 接口可选「API → Claude」。
+- 「订阅 → Claude Code」使用 `claude auth login` 和 `claude auth status`。要求当前版本支持 `--safe-mode`、`--restricted` 和结构化的认证状态。应用只接受能确认的一方 Claude 套餐，会拒绝 API Key、外部令牌、第三方网关和未知状态。子进程不继承 API 密钥。若账户开启了额外付费额度，请先检查厂商的消费设置。
+- 「API → Claude Code (API)」使用独立的 API Key。选择型号后系统会匹配参考价，付费前须选定本轮预算。自动执行使用 `--bare`。直接使用 Messages 接口可选「API → Claude」。
 
 Anthropic describes plan usage for [programmatic calls](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan), [authentication](https://code.claude.com/docs/en/authentication), [supported CLI flags](https://code.claude.com/docs/en/cli-reference) and [conditions for products using Claude Code](https://code.claude.com/docs/en/legal-and-compliance). Check current eligibility and organizational policy. OmniTeam ships no vendor CLI, accounts or shared usage.
 
@@ -71,7 +73,7 @@ ollama pull qwen2.5:1.5b
 ollama list
 ```
 
-在「模型连接 → 添加模型」选择 Ollama，点击「读取本地模型」选择已下载的模型。系统默认使用 `127.0.0.1:11434`，可以为每个连接单独选择 1024 至 65535 范围内的本机端口，发送任务前通过 `/api/show` 检查元数据，阻止标有 cloud 或返回远程来源的模型。只用本地模型时请在确认页勾选「仅限本地」，调度器也会拒绝混入任何外部通道。**API 预算为零仍可使用已授权的订阅 CLI**。
+在「模型连接 → 添加模型」选择「本地」。Ollama 列表会自动加载，只有一个模型时自动选中。系统默认使用 `127.0.0.1:11434`，可以为每个连接单独选择 1024 至 65535 范围内的本机端口，发送任务前通过 `/api/show` 检查元数据，阻止标有 cloud 或返回远程来源的模型。只用本地模型时请在本轮候选模型里勾选「仅限本地」，调度器也会拒绝混入任何外部通道。**API 预算为零仍可使用已授权的订阅 CLI**。
 
 如果本机 CPU 负担过大，可以在连接设置里限制线程数。以桌面仍可流畅操作为准，留空使用服务端默认值。挂件和主窗里的「已收」数字来自 [Ollama 流式响应](https://docs.ollama.com/api/streaming)的正文大小，Token 只根据正式回执累计。小模型可能误算、跑题或超时，重要结果请自行核对。需要备用模型时，在授权页同时选中另一条满足同一能力要求的连接。
 
@@ -79,7 +81,13 @@ This example is a compact test model. Use a model with sufficient context and in
 
 ### API
 
-选择「模型连接 → 添加模型」，录入对应区域的模型 ID、API Key、输入和输出单价。单价单位为每百万 Token 的美元数。非美元价格需先换算，建议按较高档单价估算。密钥保存在当前用户的系统加密存储中，重新检测只检查密钥是否存在。运行前在「运行限制」设置正数预算，确认本轮候选模型和调用次数。
+1. 进入「模型连接 → 添加模型 → API」。先搜厂商或型号，例如 `通义千问` 或 `4o mini`。选中结果后确认服务商、区域及价格，再填密钥。也可在任务输入框下的模型菜单直接添加，返回后继续写草稿。
+2. 已选定厂商时，可先粘贴密钥，点「读取账号模型」优先显示账号返回的型号。账号返回的型号带有标记。厂商可能不给予读取权限，也可能返回无法用于当前协议的条目。查询不会发起推理。已录入密钥时，搜索局限在当前服务商。
+3. 查看自动匹配的单价、来源和日期。如有私有报价，点「修改」，按美元 / 百万 Token 输入两项正数，允许 `0.035` 和 `.0095`。无法确定价格时可以先保存，连接会暂停参与调度。详见[价格目录和计费边界](PRICING.md)。
+4. 同一厂商和完全相同的接口可以选择复用已加密的密钥。更换服务商或自定义地址会清空输入。自己的 API Key 不会传给公共目录。保存后显示的本机密钥状态不能证明推理权限。
+5. 在工作台选择正数预算。只有 API 连接时，预算快捷键会直接显示在目标下方。混合连接时，点模型菜单或「运行限制」，选择预算并核对实际候选模型。
+
+Search for a provider or model before entering a key. Use **读取账号模型** only when you want an authenticated list from the chosen provider. The [pricing guide](PRICING.md) explains reference rates, offline use and what counts towards the API budget.
 
 | Service | Protocol and official reference |
 | --- | --- |
@@ -91,6 +99,7 @@ This example is a compact test model. Use a model with sufficient context and in
 | Qwen | [DashScope compatibility mode](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions) |
 | Claude | [Messages](https://platform.claude.com/docs/en/api/messages/create) |
 | Gemini | [generateContent](https://ai.google.dev/gemini-api/docs/text-generation) |
+| OpenRouter | [Chat Completions](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) · [公开型号与价格](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties) |
 | OpenAI Compatible | 完整 HTTPS Chat Completions URL，不接受 URL 中的账户、密码、查询参数或片段。更换地址后必须重填密钥。 |
 
 The fixed endpoints are listed in [the provider registry](../src/shared.ts). Some services use mainland China endpoints. Match your account region and choose a supported text model. API prices, cache accounting, reasoning, subscription overages and billing units vary. Set limits with the vendor as well. The application displays reported actual costs only for compatible endpoints explicitly returning `usage.actual_cost_usd`. An estimated value never becomes an actual charge.
@@ -101,14 +110,19 @@ The fixed endpoints are listed in [the provider registry](../src/shared.ts). Som
 
 「共享文件」只接受已选的 UTF-8 文本。最多 30 个文件，总计 26,000 个字符，单个文件不超过 80,000 字节。文件选择器最多列出 500 份文件。写入范围可限定到 `docs` 一类相对目录。审批时如原文件已变化，请先保存自己的改动，再用新快照重新发起。
 
-点击「启动团队」查看授权页，展开「预览共享内容」可查看本轮将使用的文件与项目记忆。任务目标和上轮引用单独列出。应用在派发前再次读取文件，如果内容变化会阻止启动，请核对后点「重新预览」。按「确认并运行」才会产生任务调用。启动后团队使用同一份项目资料副本。
+目标下方的「共享文件」「半自主」「本轮团队」和运行限制均在当前页展开，按 Esc 收起。选择「只读」即可限制为答复。任务目标为空时按钮不可用。
+
+- 按钮显示「启动团队」时，点击后立即执行。快捷启动限单个 Codex、Claude 官方套餐或本地 Ollama 连接，无选中文件、已匹配记忆、上轮引用、API 预算、自动写入或跨服务商独立审核。订阅会消耗额度。需要预览时点下方的盾牌。
+- 按钮显示「核对并启动」时，先在同一页检查接收方和权限。展开「预览共享内容」核对将发送的文本，点击「确认并运行」才会派发。共享内容已变化时请核对并重新预览。运行中的团队使用同一份输入副本。
+
+**启动团队** starts an eligible single-connection run immediately. **核对并启动** opens an inline review for APIs, multiple connections, shared content or broader permissions. A signed-in subscription may consume quota. File writes in guided mode still need approval.
 
 Open the floating monitor with **悬浮挂件**. Drag its title area, resize with plus/minus, collapse it or pause dispatch. Stop remains available when collapsed. The approval buttons are only in the workspace. Keep the main window minimized while working in another application. Choosing to exit stops active work. An interrupted run only continues after a new confirmation, if an eligible checkpoint exists.
 
 ## 团队、搜索与继续工作
 
 - 点击「本轮团队」可以限定候选成员，负责人和审核员始终保留。在「任务分工」点击「查看交接」，只看这项工作的消息和用量回执。
-- `Ctrl + N` 新建任务，`Ctrl + Enter` 打开授权确认，`Ctrl + K` 搜索当前项目的目标或交付结果。按状态筛选，最多显示最近的 100 条匹配项。导航栏底部可切换浅色和深色外观。
+- `Ctrl + N` 新建任务，`Ctrl + Enter` 执行当前主按钮（直接启动或展开核对区），`Ctrl + K` 搜索当前项目的目标或交付结果。按状态筛选，最多显示最近的 100 条匹配项。导航栏底部可切换浅色和深色外观。 切换到连接页不会丢失目标。误点「新任务」可恢复当前会话内的上一份草稿。预算清零，自动写入恢复为半自主。
 - 从已完成任务点「继续协作」，可预览或移除上次交付的前 5,000 个字符。初始设置为只读、零 API 预算、不共享项目记忆或文件。保留「仅限本地」的选择。新的运行会保存引用文字，即使之后删除来源任务，该引用也会保留。
 - 「复用任务」保留原目标和文件选择供重新检查，重置为半自主、零 API 预算并移除旧引用。
 

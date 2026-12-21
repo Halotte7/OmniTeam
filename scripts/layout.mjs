@@ -115,7 +115,7 @@ try {
       })
     }, catalog.address().port)
   }
-  await button('启动团队').click()
+  await button('核对本轮').click()
   await snap('confirm-320')
   await button('关闭').click()
   await button('调整本轮团队').click()
