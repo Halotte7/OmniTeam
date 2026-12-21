@@ -207,7 +207,7 @@ try {
   }
   await click('取消')
   await act('remove', initial.profiles[0].id)
-  await click('返回工作台')
+  await click('工作台')
   await field('任务目标').fill('只预览授权，不提交')
   await field('本轮 API 预算（美元）').waitFor()
   assert.ok(await btn('启动团队').isDisabled())

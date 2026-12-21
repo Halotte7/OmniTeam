@@ -2,36 +2,52 @@
 
 **Your AI Workforce. One Team, Multiple Minds.**
 
-[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Watch the 0.6 walkthrough](docs/media/quick-start.mp4) · [Multi-agent demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
+[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/Halotte7/OmniTeam/releases) · [Watch the 0.7 walkthrough](docs/media/quick-start.mp4) · [Multi-agent demo](docs/media/OmniTeam-demo.mp4) · [Setup](docs/INSTALL.md) · [How it works](docs/ARCHITECTURE.md)
 
 OmniTeam is a Windows desktop workspace for giving a team of AI agents a shared goal. Pick the files they can read, select the providers you trust, and give the team a call limit. A leader assigns tasks, specialists exchange work, and a reviewer checks the combined proposal. You see the proposed diff before anything reaches your project.
 
-![A Windows session with the task, actual handoffs and floating monitor](docs/media/coordination.png)
+![OmniTeam 0.7 task composer with a signed-in Codex profile](docs/media/quick-workspace.png)
 
 ## First run
 
-1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.6.0/OmniTeam-0.6.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.6.0/OmniTeam-0.6.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Install the [Windows x64 build](https://github.com/Halotte7/OmniTeam/releases/download/v0.7.0/OmniTeam-0.7.0-Setup-x64.exe) in the default per-user directory or extract the complete [portable ZIP](https://github.com/Halotte7/OmniTeam/releases/download/v0.7.0/OmniTeam-0.7.0-Windows-x64.zip). Check the SHA-256 digest. The preview binaries are unsigned. Open `OmniTeam.exe`. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. **ChatGPT subscription.** If [Codex CLI](https://developers.openai.com/codex/auth/) is signed in, type a goal in an empty workspace. With only Codex selected and no shared material, choose **启动团队** to start. This consumes subscription usage. There are no API rates to enter. The UI is in Simplified Chinese.
 3. **API or local.** Open **模型连接 → 添加模型**. Search for `DeepSeek`, `通义千问` or `4o mini`, pick a model, check the destination and enter your key. Known prices fill in automatically. Set a positive run budget and review the recipients before using an API. For Ollama, choose **本地** to discover installed models.
 4. Open **共享文件** or **半自主** to adjust inputs and permissions below the goal. Shared content, multiple recipients and API calls require inline review. Use **悬浮挂件** to follow handoffs and **文件变更** to review the actual diff.
 
 **Double-click to start.** The app includes its own runtime. Install the official Codex CLI separately. If ChatGPT is already signed in, OmniTeam detects it on startup. In **模型连接**, choose **试运行** for a real, opt-in verification that consumes subscription usage. **查询额度** requests a time-limited usage snapshot through the [official app server](https://developers.openai.com/codex/app-server/). If Windows blocks the CLI's data directory, try the standard installation first. The optional independent sign-in uses its own application directory. See [troubleshooting](docs/INSTALL.md#troubleshooting).
 
-## Find a model and start a task
+## Start, follow and finish a task
 
-![Selecting DeepSeek in the Windows editor fills both rates](docs/media/model-pricing.png)
+| Goal | Action |
+| --- | --- |
+| Create a task | Press `Ctrl + N`, enter a goal and press `Ctrl + Enter`. When **核对并启动** appears, review shared content and permissions in place. |
+| Follow the team | Watch planning, execution, review and delivery. Select a team member to filter handoffs. **任务分工** shows dependencies and receipts. |
+| Find a previous answer | Use `Ctrl + K` to search this project's goals and results. Filter by status, preview with the eye button, or use the arrow keys and Enter. |
+| Review files | **待办任务** collects approvals and checkpoints across projects. Inspect each diff before approving guided writes. You can go back before confirming a rejection. |
+| Use the result | Copy the original answer or a code block, save a UTF-8 text file, or use **继续协作** to draft a read-only follow-up. |
 
-[Price sources and limits](docs/PRICING.md) · [Decimal entry](docs/media/model-decimal.png) · [Workspace](docs/media/quick-workspace.png) · [Subscription result](docs/media/quick-result.png)
+![Search results with an answer preview in the task list](docs/media/quick-preview.png)
+
+[Live handoff](docs/media/quick-handoff.png) · [Subscription result](docs/media/quick-result.png) · [Usage receipts](docs/media/quick-receipts.json)
+
+## Models and rates
+
+[Automatic pricing](docs/media/model-pricing.png) · [Sources and limits](docs/PRICING.md) · [Decimal entry](docs/media/model-decimal.png)
 
 The bundled catalog covers 71 models from eight vendors. Optional public lookups fill gaps. You can save unpriced connections for later. They remain ineligible for tasks until priced. Custom rates accept values such as `0.035`. Existing rates are preserved until you apply and save a change.
 
 ## What happens after you give the team a goal?
 
-Try a conflicting meter reading. The original was 1,875 Wh and the summary says 1,875 kWh. A draft rounds to two decimal places before billing. Select **核对争议** for a notice in `meter.txt`. The confirmation dialog shows the local check for a maximum of 100 non-whitespace characters. With a rate of 1.20 per kWh and a rule to bill before rounding, the notice should display **1.88 kWh** and charge **2.25**. The team chooses its participants. A straightforward run can finish without any questions.
+Try this goal with automatic team selection.
 
-| In 0.6 | What you can see or control |
+> A meter reads 1,875 Wh. The old summary says 1,875 kWh. At 1.20 per kWh, calculate the bill before rounding. Show energy to two decimal places. Write a notice of at most 100 characters to `meter.txt`.
+
+Look for **1.88 kWh** and **2.25**. The team can finish without asking questions if the evidence is clear.
+
+| Question | What you can see or control |
 | --- | --- |
-| Who decides whom to ask? | A worker can ask an eligible colleague, follow up, or consult a third specialist. The lead can do the same during revision. By default each task and each revision allows up to three questions. **本轮团队** sets 0–4. One round needs two extra calls within the existing limit. |
+| Who decides whom to ask? | A worker can ask an eligible colleague, follow up, or consult a third specialist. The lead can do the same during revision. By default each task and each revision allows up to three questions. **自动组队** sets 0–4. One round needs two extra calls within the existing limit. |
 | What if a reply is missing? | Exact echoes fail validation. If an optional consultation cannot return a usable answer, the requester can reassess or ask someone else. A system notice marks the gap. The reviewer receives the evidence and any missing checks. |
 | What leaves the project? | **智能匹配** keeps the project brief and active automatic rules. It ranks up to six other notes by the goal, selected filenames and project aliases such as `PV = 光伏`. Inspect the matches or change the selection before confirming. The matching step runs locally. |
 | How do I follow the discussion? | The floating monitor shows actual participants and the latest direction of transfer. **交接** traces the team, one task or its review. **消息** filters by member. Open an item in the main window to find the previous question or inspect its model receipt. |
@@ -48,12 +64,12 @@ Try a conflicting meter reading. The original was 1,875 Wh and the summary says 
 
 </details>
 
-## Working on the desktop
+## Drafts and navigation
 
-- Press `Ctrl + N` for a new task and `Ctrl + Enter` for the primary action. Your draft stays in place while you add a model. Restore the previous draft after an accidental reset, then reselect its budget and any automatic write permissions.
-- Choose the specialists available for each run. Inspect dependencies, durations and receipts under **任务分工**. Select a task to isolate its handoffs.
-- Press `Ctrl + K` to search goals and deliveries in this project. **继续协作** opens a new read-only task with a removable excerpt of the reviewed result. Files, project memory and API budgets start cleared.
-- Switch between light and dark themes in the sidebar. Navigation collapses on narrow screens.
+- Draft the next task or preview an older answer while the team works. **返回当前任务** brings you back to progress. Start the next task explicitly when ready.
+- The window holds a current and a previous draft per project. If you click New by mistake, restore the previous draft from the empty editor. Reopening a draft resets the API budget to zero and file permissions to guided mode.
+- Closing the app discards unsent drafts. For a running task you want to resume later, use **暂存**.
+- Use the sidebar to change themes. Press `Ctrl + B` outside a text field to fold the sidebar. Narrow layouts use a menu in the upper left.
 
 Earlier runs · [Workspace](docs/media/workspace.png) · [Assignments](docs/media/plan.png) · [Monitor](docs/media/monitor.png) · [Approval](docs/media/approval.png) · [Recorded receipts](docs/media/codex-receipts.json)
 
@@ -86,7 +102,7 @@ npm test
 npm start
 ```
 
-`npm run smoke` builds the Windows test app and exercises both windows against a disposable service fixture. Use `npm run verify:connections` and `npm run verify:quick-start` to check pricing, drafts and direct dispatch. After that, `npm run verify:monitor`, `npm run verify:workflow`, `npm run verify:continuity`, `npm run verify:restart` and `npm run verify:soak` check the monitor, memory, recovery and full call limits without credentials. `npm run dist` creates the installer, ZIP and checksums in `release/`. The first Windows build downloads checksum-pinned Node.js and WebView2 SDK archives. `npm run verify:codex -- --release --quota --probe --confirm-subscription` runs a live check against the matching installed EXE. It consumes subscription usage. An experimental Electron host is available from source on other operating systems.
+`npm run smoke` builds the Windows test app and exercises both windows against a disposable service fixture. Use `npm run verify:experience` covers creation, search, previews and delivery. `npm run verify:connections` and `npm run verify:quick-start` to check pricing, drafts and direct dispatch. After that, `npm run verify:monitor`, `npm run verify:workflow`, `npm run verify:continuity`, `npm run verify:restart` and `npm run verify:soak` check the monitor, memory, recovery and full call limits without credentials. `npm run dist` creates the installer, ZIP and checksums in `release/`. The first Windows build downloads checksum-pinned Node.js and WebView2 SDK archives. `npm run verify:codex -- --release --quota --probe --confirm-subscription` runs a live check against the matching installed EXE. It consumes subscription usage. An experimental Electron host is available from source on other operating systems.
 
 [Installation and providers](docs/INSTALL.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 

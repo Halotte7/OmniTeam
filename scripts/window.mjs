@@ -33,6 +33,12 @@ export const snap = (page, file) =>
   page.screenshot({ path: resolve('.cache/' + file + '.png'), animations: 'disabled' })
 export const button = (page, name) => page.getByRole('button', { name, exact: true })
 
+// Never dispatch a quick task when the scenario only requested its preview.
+export const reviewOnly = (page) =>
+  button(page, '核对本轮')
+    .or(button(page, '启动团队').filter({ hasText: '核对并启动' }))
+    .click()
+
 // Wait for the resolved IPC state. Passing an async predicate into a renderer
 // wait loop can advance on the Promise itself before the state is available.
 export async function waitState(page, predicate, ms = 15000) {

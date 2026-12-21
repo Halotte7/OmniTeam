@@ -1,0 +1,604 @@
+/* The title, task controls and decision bar stay visible while the body scrolls. */
+.runpage {
+  --read-width: 900px;
+  --edge: clamp(18px, 3vw, 40px);
+  --pad: max(var(--edge), calc((100% - var(--read-width)) / 2));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.runpage.with-detail {
+  grid-template-columns: minmax(0, 1fr) clamp(264px, 23vw, 324px);
+}
+.runpage .work {
+  container: task-view / inline-size;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+}
+.runpage .runtitle {
+  padding: 23px var(--pad) 9px;
+}
+.runtitle > .row {
+  gap: 8px;
+}
+.runtitle .run-start {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.runtitle .copy-button {
+  color: var(--sub);
+  border-color: var(--stroke);
+  background: var(--base);
+}
+.runtitle .export-action {
+  color: var(--muted);
+}
+.runtitle .notice {
+  max-height: 14vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 9px 12px;
+  margin-bottom: 0;
+}
+.task-heading {
+  margin: 12px 0 4px;
+}
+.runtitle h2 {
+  font-size: 20px;
+  line-height: 1.55;
+  letter-spacing: -0.2px;
+}
+.run-more {
+  position: relative;
+  padding: 0;
+  background: none;
+  flex: none;
+}
+.run-more summary {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  width: 32px;
+  height: 34px;
+  color: var(--sub);
+}
+.run-more summary::-webkit-details-marker {
+  display: none;
+}
+.run-more summary svg {
+  width: 19px;
+  height: 19px;
+}
+.run-more[open] summary {
+  background: var(--wash);
+}
+.run-more > div {
+  display: grid;
+  min-width: 166px;
+  padding: 5px;
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 6px);
+  z-index: 5;
+  box-shadow:
+    0 6px 26px #17224617,
+    0 2px 5px #17224610;
+  background: var(--raised, var(--base));
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.run-more .bare {
+  justify-content: flex-start;
+  min-height: 36px;
+  gap: 10px;
+}
+.desktop .run-more .remove-record {
+  color: var(--red);
+}
+@media (hover: hover) {
+  .run-more summary:hover {
+    background: var(--wash);
+  }
+}
+.run-phases {
+  list-style: none;
+  margin: 11px 0 4px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.run-phases li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.run-phases li i {
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: var(--stroke);
+}
+.run-phases li.passed {
+  color: var(--teal);
+}
+.run-phases li[aria-current] {
+  color: var(--blue);
+  font-weight: 650;
+}
+.run-phases li[aria-current] i {
+  background: var(--blue);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.run-phases li:not(:last-child):after {
+  content: '';
+  width: clamp(17px, 4.3vw, 56px);
+  height: 1px;
+  margin-inline-start: 6px;
+  background: var(--line);
+}
+.runpage .tabs {
+  background: var(--base);
+  border-bottom: 1px solid var(--line);
+  gap: clamp(13px, 2vw, 24px);
+  padding: 0 var(--pad);
+  flex: none;
+  position: static;
+  z-index: auto;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  overflow: visible;
+}
+.runpage .tabs button {
+  padding: 12px 0 11px;
+  flex: none;
+  white-space: nowrap;
+  font-weight: 570;
+  min-height: 36px;
+  line-height: 1.45;
+}
+.tabs button:not(.active) {
+  color: var(--muted);
+}
+.tabs .team-tab {
+  margin-inline-start: auto;
+  gap: 5px;
+}
+.tabs .team-tab.active {
+  border-color: transparent;
+}
+.runpage .runbody {
+  overflow: auto;
+  min-height: 0;
+  padding: 20px var(--pad) 32px;
+  scroll-padding-block-start: 60px;
+}
+.runpage .work > .approval {
+  flex: none;
+  padding: 13px var(--pad);
+  gap: 9px;
+  background: var(--soft);
+  border-color: var(--line);
+  z-index: auto;
+  position: relative;
+}
+.work > .approval .fill {
+  min-width: min(155px, 100%);
+}
+.approval .fill strong {
+  font-size: 14px;
+}
+.approval .fill small {
+  margin-top: 3px;
+}
+.runpage > .detail {
+  background: var(--soft);
+  padding: 28px 20px 18px;
+}
+.runpage .detail h3 {
+  font-size: 15px;
+}
+.runpage .detail .person small {
+  font-size: 12px;
+}
+.runpage .detail .person {
+  padding-block: 12px;
+}
+.runpage .detail .person-line strong {
+  font-size: 13px;
+}
+.runbody .detail {
+  max-width: 680px;
+  margin: auto;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.runbody .detail .teammates {
+  max-height: none;
+}
+.transcript .event .row {
+  flex-wrap: wrap;
+}
+.transcript .event p {
+  line-height: 1.8;
+}
+.transcript .live-lines {
+  background: var(--soft);
+  padding: 14px;
+  border-radius: 12px;
+}
+.transcript .live-lines .row {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.file-tools {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  background: var(--base);
+  padding: 10px 0;
+  margin: -5px 0 8px;
+  color: var(--muted);
+}
+.file-tools > svg {
+  width: 17px;
+}
+.file-tools select {
+  max-width: 360px;
+  text-overflow: ellipsis;
+}
+.file-tools button {
+  margin-inline-start: auto;
+}
+.delta button {
+  padding: 10px 12px;
+  gap: 8px;
+  text-align: start;
+  color: var(--sub);
+  background: var(--soft);
+}
+.delta bdi {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.delta .added-count,
+.delta .removed-count {
+  font:
+    12px Plex,
+    monospace;
+}
+.added-count {
+  color: var(--teal);
+}
+.removed-count {
+  color: var(--red);
+}
+.receipt .fill {
+  min-width: 140px;
+}
+.receipt .disk-file span {
+  min-width: 0;
+}
+.delivery {
+  max-width: 800px;
+  margin: 0 auto;
+}
+.result-tools {
+  margin-bottom: 15px;
+  flex-wrap: wrap;
+  min-height: 28px;
+  gap: 6px;
+}
+.delivery .result-tools h3 {
+  font-weight: 580;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+.delivery .result-tools button {
+  min-height: 30px;
+  font-size: 12px;
+  color: var(--sub);
+}
+:is(.delivery, .task-preview) .answer {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+  margin-bottom: 28px;
+}
+:is(.delivery, .task-preview) .answer > :first-child {
+  margin-top: 0;
+}
+:is(.delivery, .task-preview) .answer > :last-child {
+  margin-bottom: 0;
+}
+:is(.delivery, .task-preview) .answer :is(p, h3, h4, ul, ol) {
+  margin-block: 0 14px;
+  color: var(--ink);
+  font-size: inherit;
+  line-height: inherit;
+}
+:is(.delivery, .task-preview) .answer :is(ul, ol) {
+  padding-inline-start: 1.65em;
+}
+:is(.delivery, .task-preview) .answer li {
+  margin-block: 5px;
+}
+:is(.delivery, .task-preview) .answer li::marker {
+  color: var(--blue);
+  font-weight: 630;
+}
+:is(.delivery, .task-preview) .answer :is(h3, h4) {
+  font-weight: 700;
+  line-height: 1.55;
+  margin-top: 22px;
+  margin-bottom: 10px;
+}
+:is(.delivery, .task-preview) .answer h3 {
+  font-size: 19px;
+}
+:is(.delivery, .task-preview) .answer h4 {
+  font-size: 16px;
+}
+:is(.delivery, .task-preview) .answer.concise p {
+  font-size: 19px;
+  line-height: 1.65;
+  font-weight: 600;
+}
+.answer code {
+  font:
+    13px/1.75 Plex,
+    'Microsoft YaHei UI',
+    monospace;
+}
+.answer :not(pre) > code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--wash);
+}
+.answer-snippet,
+.answer-table {
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.answer-snippet {
+  background: var(--soft);
+}
+.answer-snippet .row {
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.answer-snippet .copy-button {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 4px 8px;
+}
+.answer-snippet pre {
+  padding: 14px;
+  overflow: auto;
+  tab-size: 4;
+  line-height: 1.65;
+}
+.answer-table {
+  overflow: auto;
+}
+.answer-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: start;
+}
+.answer-table :is(th, td) {
+  text-align: start;
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--line);
+  min-width: 6em;
+  vertical-align: top;
+}
+.answer-table th {
+  background: var(--soft);
+  font-weight: 650;
+}
+.answer-table tbody tr:last-child td {
+  border: 0;
+}
+@container task-view (width<=660px) {
+  .runpage .runtitle {
+    padding-top: 18px;
+  }
+  .runtitle .run-start {
+    display: none;
+  }
+  .runpage .runtitle h2 {
+    font-size: 18px;
+  }
+  .runpage .tabs {
+    gap: 14px;
+  }
+  .runpage .tabs button {
+    font-size: 12px;
+  }
+  .runpage .tabs .team-tab span {
+    display: none;
+  }
+  .runtitle > .row {
+    gap: 5px;
+  }
+  .runtitle > .row button {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .runtitle .controls {
+    gap: 5px;
+  }
+  .runpage .work > .approval {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .work > .approval button {
+    padding-inline: 10px;
+  }
+  .run-more summary {
+    width: 29px;
+  }
+  :is(.delivery, .task-preview) .answer {
+    font-size: 14px;
+  }
+}
+@container task-view (width<=455px) {
+  .runpage .runtitle {
+    padding-top: 11px;
+  }
+  .runpage .tabs {
+    gap: 0 12px;
+  }
+  .runpage .tabs button {
+    padding-block: 8px;
+  }
+  .runpage .tabs .team-tab {
+    min-width: 24px;
+  }
+  .runtitle .runtime,
+  .runtitle .copy-button svg,
+  .runtitle .follow-action svg,
+  .runtitle .reuse-action svg {
+    display: none;
+  }
+  .runpage .runtitle > .row .export-action svg {
+    display: block;
+  }
+  .run-phases {
+    gap: 8px;
+  }
+  .run-phases li {
+    gap: 4px;
+  }
+  .run-phases li:not(:last-child):after {
+    width: 12px;
+    margin-inline-start: 2px;
+  }
+  .runpage .runtitle h2 {
+    font-size: 16px;
+  }
+  .runtitle > .row .icon {
+    min-width: 27px;
+    padding-inline: 4px;
+  }
+  .runtitle > .row .pill {
+    font-size: 11px;
+    padding-inline: 8px;
+  }
+  .runtitle .controls button {
+    padding-inline: 6px;
+  }
+  .file-tools > svg {
+    display: none;
+  }
+  .file-tools select {
+    font-size: 12px;
+  }
+  .work > .approval .fill {
+    min-width: 116px;
+  }
+  .work > .approval .fill strong {
+    font-size: 13px;
+  }
+  .work > .approval button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .result-tools {
+    margin-bottom: 10px;
+  }
+}
+@container task-view (width<=380px) {
+  .runpage .tabs {
+    gap: 0 6px;
+    justify-content: space-between;
+  }
+  .runpage .tabs .team-tab {
+    margin-inline: 0;
+  }
+  .runpage .tabs .team-tab svg {
+    width: 15px;
+  }
+  .runpage .runtitle > .row .controls button svg {
+    display: none;
+  }
+  .runpage .runtitle > .row {
+    gap: 3px;
+  }
+  .runpage .runtitle > .row button {
+    padding-inline: 6px;
+  }
+  .runpage .runtitle > .row .export-action {
+    padding-inline: 2px;
+    min-width: 24px;
+  }
+}
+@container workspace (width<=650px) {
+  .runpage {
+    --edge: 14px;
+  }
+}
+@container workspace (height<=520px) {
+  .runpage .runtitle {
+    padding-block: 8px 0;
+  }
+  .runpage .runtitle h2 {
+    -webkit-line-clamp: 1;
+    font-size: 15px;
+  }
+  .task-heading {
+    margin-block: 5px;
+  }
+  .run-phases {
+    display: none;
+  }
+  .runpage .tabs button {
+    padding-block: 6px;
+  }
+  .runpage .work > .approval {
+    padding-block: 7px;
+  }
+}
+.task-preview .answer {
+  font-size: 14px;
+  margin: 2px 0;
+}
+.task-preview details {
+  padding: 0;
+  background: none;
+}
+.task-preview .preview-copy:has(.answer) {
+  white-space: normal;
+}
+.task-preview .answer p {
+  white-space: pre-wrap;
+}
+@container task-view (max-width:500px) {
+  .result-tools h3 {
+    display: none;
+  }
+  .delivery .result-tools {
+    gap: 4px;
+  }
+  .delivery .result-tools button {
+    padding-inline: 5px;
+    gap: 5px;
+  }
+}

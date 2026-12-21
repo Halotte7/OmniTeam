@@ -99,7 +99,11 @@ try {
   await delay(1750)
   await button('工作台').click()
   chapter = 'example'
-  await page.locator('.example').first().click()
+  await page
+    .getByLabel('任务目标')
+    .fill(
+      '为社区图书馆并行准备两份中文文案。welcome.md 写一句欢迎语，hours.txt 写开放时间，周二至周日 9:00 至 17:00，周一闭馆。审核后交付这两个文件。',
+    )
   await button('记忆 1 / 1').waitFor()
   if (local) {
     await button('运行限制').click()

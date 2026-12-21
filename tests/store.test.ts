@@ -68,3 +68,67 @@ test('SQLite recovers active runs without replay and keeps approvals separate', 
   assert.equal(s.history('p').length, 1)
   s.close()
 })
+
+test('project task list pages through ties, uses real pending work and previews only the requested result', (t) => {
+  const store = new Store(':memory:')
+  t.after(() => store.close())
+  const run = {
+    id: 'draft',
+    projectId: 'one',
+    stage: 'done',
+    created: 99,
+    result: 'Report 20%',
+    changes: [{ path: 'notes.txt', content: 'do not expose' }],
+    spec: { goal: '中文 & 文档', selected: ['secret.txt'], reference: { text: 'private' } },
+    memory: 'private',
+    events: [{ text: 'private' }],
+  } as unknown as Run
+  for (let i = 0; i < 104; i++) store.saveRun({ ...run, id: String(i) })
+  store.saveRun({ ...run, id: 'waiting', stage: 'approval' })
+  store.saveRun({ ...run, id: 'refused', stage: 'rejected' })
+  store.saveRun({ ...run, id: 'other', projectId: 'two', stage: 'approval' })
+  assert.deepEqual(
+    store.history('one', '', 'pending').map((r) => r.id),
+    ['waiting'],
+  )
+  const first = store.history('one', '20%', 'done')
+  const rest = store.history('one', '20%', 'done', 100)
+  assert.equal(first.length, 100)
+  assert.deepEqual(
+    rest.map((r) => r.id),
+    ['3', '2', '1', '0'],
+  )
+  assert.equal(new Set([...first, ...rest].map((r) => r.id)).size, 104)
+  assert.equal(first[0].files, 1)
+  assert.equal(first[0].pending, false)
+  assert.deepEqual(first[0].match, { inResult: true, before: 'Report ', text: '20%', after: '' })
+  assert.equal(store.history('one')[0].match, undefined)
+  assert.ok(!JSON.stringify(store.history('one')).includes('Report'))
+  assert.deepEqual(store.history('one', '中文')[0].match, {
+    inResult: false,
+    before: '',
+    text: '中文',
+    after: ' & 文档',
+  })
+  assert.equal(store.history('one', 'report')[0].match?.text, 'Report')
+  const long = '📌'.repeat(300)
+  store.saveRun({ ...run, id: 'long', spec: { ...run.spec, goal: long + '核对' + long } })
+  assert.deepEqual(store.history('one', '核对')[0].match, {
+    inResult: false,
+    before: '…' + '📌'.repeat(9),
+    text: '核对',
+    after: '📌'.repeat(48) + '…',
+  })
+  assert.equal(store.history('one', 'private').length, 0)
+  assert.equal(store.preview('one', 'other'), undefined)
+  assert.deepEqual(store.preview('one', 'waiting'), {
+    id: 'waiting',
+    stage: 'approval',
+    goal: run.spec.goal,
+    result: run.result,
+  })
+  assert.equal(store.backlogCount(), 2)
+  store.removeRun('waiting')
+  assert.equal(store.preview('one', 'waiting'), undefined)
+  assert.deepEqual(store.history('one', '', 'pending'), [])
+})

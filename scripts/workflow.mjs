@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { join, resolve } from 'node:path'
 import { mkdir, readFile, readdir } from 'node:fs/promises'
-import { waitState } from './window.mjs'
+import { waitState, reviewOnly } from './window.mjs'
 import { nativeWindow } from './native-window.mjs'
 
 const dir = process.env.OMNI_VERIFY_DIR
@@ -114,8 +114,12 @@ try {
     localPort: server.address().port,
   })
   await waitState(page, (s) => s.status[model] === '本地模型可用')
-  await page.getByRole('button', { name: /核对争议/ }).click()
-  await click('核对本轮')
+  await page
+    .getByLabel('任务目标')
+    .fill(
+      '为社区能源站写一份不超过 100 字的光伏计费公示，只交付 meter.txt。原始读数为 1875 Wh，旧汇总误标成 1875 kWh。单价为每千瓦时 1.20 元，按原始电量计费。草稿先把电量四舍五入再计费，两种算法金额不同。请核清分歧，写明电量、单价、金额与依据。电量和金额展示两位小数。',
+    )
+  await reviewOnly(page)
   await dialog.getByText(/本机核验 · meter\.txt 最多 100 个非空白字符/).waitFor()
   await sizes('template')
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()

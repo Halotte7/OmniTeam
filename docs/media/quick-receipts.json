@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "day": "2026-12-21",
   "scenario": "Isolated native read-only task, eight groups of seven",
   "expected": 56,
@@ -12,21 +12,21 @@
       "billing": "subscription",
       "ok": true,
       "input": 13640,
-      "output": 82
+      "output": 80
     },
     {
       "from": "analyst",
       "billing": "subscription",
       "ok": true,
-      "input": 13696,
+      "input": 13693,
       "output": 12
     },
     {
       "from": "reviewer",
       "billing": "subscription",
       "ok": true,
-      "input": 13435,
-      "output": 47
+      "input": 13430,
+      "output": 48
     }
   ]
 }

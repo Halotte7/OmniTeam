@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { previewReport, reportDirectory, saveReport } from '../src/core/report'
+import { previewReport, reportDirectory, saveReport, saveAnswer } from '../src/core/report'
 import { summaryOnly, reportScope, type Run } from '../src/shared'
 function home(t: TestContext) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni-export-')))
@@ -142,7 +142,29 @@ test('report destination rejects a link to another directory', (t) => {
     r = sample()
   symlinkSync(outside, join(root, 'reports'), 'junction')
   assert.throws(() => saveReport(root, r, summaryOnly, previewReport(r, summaryOnly).digest), /链接/)
+  assert.throws(() => saveAnswer(root, { ...r, stage: 'done' }), /链接/)
   assert.deepEqual(readdirSync(outside), [])
+})
+
+test('one-click answer export preserves only the completed text and rejects sensitive or partial content', (t) => {
+  const root = home(t)
+  const r = sample()
+  r.stage = 'done'
+  r.result = '# 核对结果\r\n\r\n**完成**\n'
+  for (const stage of ['working', 'approval', 'rejected', 'failed', 'shelved', 'interrupted'] as const)
+    assert.throws(() => saveAnswer(root, { ...r, stage }), /已完成/)
+  for (const result of [
+    ' ',
+    'hello\u202e',
+    'Bearer ' + 'example'.repeat(5),
+    'password=' + 'A'.repeat(20),
+  ])
+    assert.throws(() => saveAnswer(root, { ...r, result }))
+  assert.equal(existsSync(join(root, 'reports')), false)
+  const name = saveAnswer(root, r)
+  assert.match(name, /^OmniTeam-Result-[\d-]+[a-f0-9]{8}\.txt$/)
+  assert.equal(readFileSync(join(reportDirectory(root), name), 'utf8'), r.result)
+  assert.notEqual(name, saveAnswer(root, r))
 })
 
 test('resumed independent review reports link opted-in messages without naming an operator in the summary', () => {

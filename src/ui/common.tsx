@@ -1,10 +1,12 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Aperture,
   Blocks,
   BookOpen,
   ChartNoAxesCombined,
   CodeXml,
+  Check,
+  Copy as CopyIcon,
   Compass,
   Feather,
   Pause,
@@ -69,7 +71,14 @@ export function Modal({
     return () => d.close()
   }, [])
   return (
-    <dialog ref={ref} onCancel={close} aria-label={name}>
+    <dialog
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      aria-label={name}
+    >
       <div className="modaltitle row">
         <h2>{name}</h2>
         <button className="bare icon" aria-label="关闭" onClick={close}>
@@ -113,7 +122,7 @@ export function Controls({ run, compact = false }: { run: Run; compact?: boolean
 }
 export function Pill({ run: r }: { run: Run }) {
   return (
-    <span className={'pill ' + (r.paused ? 'paused' : r.stage)}>
+    <span className={'pill ' + (r.paused ? 'paused' : r.stage)} role="status">
       <i />
       {r.shelving ? '暂存中' : r.paused ? '已暂停' : stageNames[r.stage]}
     </span>
@@ -146,18 +155,24 @@ export const emptySpec = {
   smartMemory: true,
 }
 export function Copy({ text, label = '复制' }: { text: string; label?: string }) {
+  const [copied, set] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    set(false)
+    return () => clearTimeout(timer.current)
+  }, [text])
   return (
     <button
-      onClick={async (e) => {
-        const btn = e.currentTarget
+      className="copy-button"
+      onClick={async () => {
         await navigator.clipboard.writeText(text)
-        btn.textContent = '已复制'
-        setTimeout(() => {
-          btn.textContent = label
-        }, 1600)
+        clearTimeout(timer.current)
+        set(true)
+        timer.current = window.setTimeout(() => set(false), 1600)
       }}
     >
-      {label}
+      {copied ? <Check /> : <CopyIcon />}
+      <span aria-live="polite">{copied ? '已复制' : label}</span>
     </button>
   )
 }

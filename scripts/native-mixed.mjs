@@ -4,7 +4,7 @@ import { nativeWindow } from './native-window.mjs'
 import { join, resolve } from 'node:path'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { button } from './window.mjs'
+import { button, reviewOnly } from './window.mjs'
 
 const model = process.argv[2]
 if (!model || model.startsWith('-')) throw Error('Supply the name of an installed Ollama model')
@@ -86,7 +86,7 @@ try {
     await snap('assignments')
   }
   await click('确定 · 1')
-  await click('核对本轮')
+  await reviewOnly(page)
   if (!mixed) await dialog.getByLabel('仅限本地', { exact: false }).check()
   assert.match(await dialog.innerText(), /不使用付费 API/)
   assert.equal(await dialog.locator('.modelline input:checked').count(), mixed ? 2 : 1)

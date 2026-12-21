@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { waitState } from './window.mjs'
+import { waitState, reviewOnly } from './window.mjs'
 import { nativeWindow } from './native-window.mjs'
 
 const model = process.argv[2]
@@ -68,7 +68,7 @@ try {
         ? '从已授权的项目记忆中找到 ORBIT 的正式问候语。只交付一个文本文件 greeting.txt，内容仅为问候语原文，保留大小写与空格，不要添加标点、引号或解释。'
         : 'Assign a single Developer to create a UTF-8 plain text file greeting.txt containing only the following 14 characters, without quotes or punctuation. No other files. Exact content follows.\nHello OmniTeam',
     )
-  await button('核对本轮').click()
+  await reviewOnly(page)
   if (fromMemory) {
     await dialog.locator('.shared-content summary').click()
     const consent = await dialog.innerText()

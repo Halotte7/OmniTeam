@@ -29,6 +29,16 @@ const fmt = (value?: number) => (value == null ? '未知' : String(value))
 const dollars = (value?: number) => (value == null ? '未知' : value + ' USD')
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 
+function checkExport(value: string) {
+  checkText(value)
+  if (
+    /(?:Bearer\s+\S{12,}|github_pat_[\w]{15,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|AIza[\w-]{30,})/i.test(
+      value,
+    )
+  )
+    throw Error('可能包含敏感内容，已阻止导出')
+}
+
 // Construct a report column by column. Never serialize the stored Run, a raw
 // provider error, account metadata, any credential or either body of a change.
 export function previewReport(run: Run, scope: ReportScope): ReportPreview {
@@ -101,13 +111,7 @@ export function previewReport(run: Run, scope: ReportScope): ReportPreview {
   let hidden = 0
   function quoted(value: string) {
     try {
-      checkText(value)
-      if (
-        /(?:Bearer\s+\S{12,}|github_pat_[\w]{15,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|AIza[\w-]{30,})/i.test(
-          value,
-        )
-      )
-        throw Error()
+      checkExport(value)
     } catch {
       hidden++
       lines.push('  │ 已隐藏疑似敏感或不安全的内容')
@@ -190,23 +194,37 @@ export function reportDirectory(home: string, create = false) {
 export function saveReport(home: string, run: Run, scope: ReportScope, expected: string) {
   const preview = previewReport(run, scope)
   if (preview.digest !== expected) throw Error('报告已变化，请重新预览后保存')
+  return writeExport(home, preview.text, 'OmniTeam-')
+}
+
+export function saveAnswer(home: string, run: Run) {
+  if (run.stage !== 'done' || !run.result.trim()) throw Error('只可保存已完成任务的答复')
+  checkExport(run.result)
+  if (
+    /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(run.result)
+  )
+    throw Error('结果含不可见控制字符，请先核对原文')
+  return writeExport(home, run.result, 'OmniTeam-Result-')
+}
+
+// Only this process picks the destination, filename and content.
+function writeExport(home: string, text: string, prefix: string) {
   const dir = reportDirectory(home, true)
-  const name =
-    'OmniTeam-' + new Date().toISOString().slice(0, 10) + '-' + randomUUID().slice(0, 8) + '.txt'
+  const name = prefix + new Date().toISOString().slice(0, 10) + '-' + randomUUID().slice(0, 8) + '.txt'
   const file = join(dir, name)
   const fd = openSync(file, 'wx', 0o600)
   try {
     try {
-      writeFileSync(fd, preview.text, 'utf8')
+      writeFileSync(fd, text, 'utf8')
     } finally {
       closeSync(fd)
     }
-    if (readFileSync(file, 'utf8') !== preview.text) throw Error('报告核对失败')
+    if (readFileSync(file, 'utf8') !== text) throw Error('导出核对失败')
   } catch {
     try {
       unlinkSync(file)
     } catch {}
-    throw Error('未能完整保存报告，请检查磁盘空间')
+    throw Error('未能完整保存，请检查磁盘空间')
   }
   return name
 }

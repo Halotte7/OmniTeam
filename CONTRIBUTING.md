@@ -14,9 +14,13 @@ npm run smoke
 npm start
 ```
 
-After smoke, run the relevant native checks. `npm run verify:monitor` checks member filters, privacy and links from messages to receipts. `npm run verify:workflow` covers memory sharing, recovery and renewed call limits. `npm run verify:continuity` covers nested questions, frozen memory and a fresh native session. `npm run verify:restart` forces worker termination. `npm run verify:soak -- 12` exercises repeated 40-call workflows locally. These checks require no model account. `npm run verify:autonomy` and `npm run verify:overnight` are separate opt-in checks using a real subscription and isolated public examples. See [verification](docs/VALIDATION.md) before running them.
+If npm reports `EPERM` for its own cache during setup, run `npm ci --cache .cache/npm` from a writable checkout. This selects a cache for that command only.
 
-The desktop smoke test uses a temporary profile and a loopback fixture on a dynamically assigned port. It leaves your running Ollama instance alone and uses no paid credentials.
+After smoke, run the relevant native checks. `npm run verify:experience` covers navigation, draft isolation, previewing a result while busy, file approval, and reading or saving the answer. Add `-- --long-list` to check keyboard navigation and paging across 22 tasks. Both modes use loopback inference in an isolated profile.
+
+`npm run verify:monitor` checks member filters, privacy and links from messages to receipts. `npm run verify:workflow` covers memory sharing, recovery and renewed call limits. `npm run verify:continuity` covers nested questions, frozen memory and a fresh native session. `npm run verify:restart` forces worker termination. `npm run verify:soak -- 12` exercises repeated 40-call workflows locally. These checks require no model account. `npm run verify:autonomy` and `npm run verify:overnight` are separate opt-in checks using a real subscription and isolated public examples. See [verification](docs/VALIDATION.md) before running them.
+
+The desktop smoke test uses a temporary profile and a loopback fixture on a dynamically assigned port. It leaves your running Ollama instance alone and uses no paid credentials. The npm build and test commands that need temporary files run in a subprocess with a disposable directory under `.cache/`. This keeps compiler and test files local to the checkout without changing the system temp settings.
 
 Run `npm run fmt` before submitting changes. Keep the scope narrow and explain any changes to file permissions, transport, credential handling or price assumptions. For release work run `npm run dist` followed by `npm run verify:install` on a clean Windows x64 user profile. The latter installs a disposable copy in standalone mode and removes that test copy.
 

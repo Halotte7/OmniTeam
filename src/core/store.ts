@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { live, type BacklogItem, type Run, type Snapshot } from '../shared'
+import { live, type BacklogItem, type Run, type Snapshot, type TaskPreview } from '../shared'
 import { lastSaved, type StoredRun } from './checkpoint'
 
 // Index only unfinished work. The main window only needs a count on refresh.
@@ -14,6 +14,27 @@ const pending = `(stage='approval' OR (
 const lastActivity =
   "coalesce(json_extract(data,'$.timing.at'),json_extract(data,'$.events[#-1].at'),created)"
 export const backlogLimit = 25
+
+// Follow SQLite lower()'s ASCII case folding without changing string offsets.
+// Only a bounded, plain-text excerpt crosses the bridge on explicit searches.
+function matchExcerpt(goal: string, result: string, keyword: string) {
+  const fold = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
+  const needle = fold(keyword)
+  const index = fold(goal).indexOf(needle)
+  const inResult = index < 0
+  const content = inResult ? result : goal
+  const start = inResult ? fold(result).indexOf(needle) : index
+  if (start < 0) return
+  const end = start + keyword.length
+  const before = Array.from(content.slice(Math.max(0, start - 20), start))
+  const after = Array.from(content.slice(end, end + 100))
+  return {
+    inResult,
+    before: (before.length > 9 ? '…' : '') + before.slice(-9).join(''),
+    text: content.slice(start, end),
+    after: after.slice(0, 48).join('') + (after.length > 48 ? '…' : ''),
+  }
+}
 
 export class Store {
   private db: DatabaseSync
@@ -118,21 +139,47 @@ export class Store {
   hasPending(id: string) {
     return !!this.db.prepare('SELECT 1 FROM runs WHERE id=? AND ' + pending).get(id)
   }
-  history(project: string, keyword = '', filter = 'all'): Snapshot['history'] {
+  // This read-only view can be opened while another run owns the engine.
+  // Never return the checkpoint, shared context or proposed file bodies.
+  preview(project: string, id: string): TaskPreview | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT id,stage,json_extract(data,'$.spec.goal') AS goal,json_extract(data,'$.result') AS result
+       FROM runs WHERE project=? AND id=?`,
+      )
+      .get(project, id)
+    if (!row) return
+    return {
+      id: String(row.id),
+      stage: row.stage as Run['stage'],
+      goal: String(row.goal),
+      result: String(row.result ?? ''),
+    }
+  }
+  history(project: string, keyword = '', filter = 'all', offset = 0): Snapshot['history'] {
+    const fields = keyword
+      ? "json_extract(data,'$.spec.goal') goal, json_extract(data,'$.result') result"
+      : "substr(json_extract(data,'$.spec.goal'),1,280) goal"
     return this.db
       .prepare(
-        `SELECT id,created,stage,substr(json_extract(data,'$.spec.goal'),1,280) goal FROM runs
-         WHERE project=? AND (?='all' OR stage=? OR (?='failed' AND stage IN ('interrupted','stopped','rejected','shelved')))
+        `SELECT id,created,stage,${fields},
+           coalesce(json_array_length(data,'$.changes'),0) AS files, ${pending} AS pending
+         FROM runs
+         WHERE project=? AND (?='all' OR stage=? OR (?='failed' AND stage IN ('interrupted','stopped','rejected','shelved'))
+           OR (?='pending' AND ${pending}))
          AND (?='' OR instr(lower(json_extract(data,'$.spec.goal')),lower(?))>0
               OR instr(lower(json_extract(data,'$.result')),lower(?))>0)
-         ORDER BY created DESC, rowid DESC LIMIT 100`,
+         ORDER BY created DESC, rowid DESC LIMIT 100 OFFSET ?`,
       )
-      .all(project, filter, filter, filter, keyword, keyword, keyword)
+      .all(project, filter, filter, filter, filter, keyword, keyword, keyword, offset)
       .map((row) => ({
         id: String(row.id),
         created: Number(row.created),
         stage: row.stage as Run['stage'],
-        spec: { goal: String(row.goal) },
+        spec: { goal: Array.from(String(row.goal)).slice(0, 280).join('') },
+        ...(keyword ? { match: matchExcerpt(String(row.goal), String(row.result ?? ''), keyword) } : {}),
+        files: Number(row.files),
+        pending: !!row.pending,
       }))
   }
   removeRun(id: string) {

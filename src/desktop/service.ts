@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { Store } from '../core/store'
 import { editMemory } from '../core/memory'
 import { fingerprint, publicRun, savedFiles, type StoredRun } from '../core/checkpoint'
-import { previewReport, saveReport, reportDirectory } from '../core/report'
+import { previewReport, saveReport, saveAnswer, reportDirectory } from '../core/report'
 import { Engine, approve, previewShared } from '../core/engine'
 import { quickLaunch } from '../core/launch'
 import { checkDisk, checkText, inventory, rootPath } from '../core/files'
@@ -36,6 +36,7 @@ import {
   defaults,
   defaultProfile,
   profileSchema,
+  projectName,
   requestSchema,
   roleSchema,
   services,
@@ -617,16 +618,24 @@ async function action(type: string, data: any) {
     case 'stop':
       current?.stop()
       break
+    case 'taskPreview': {
+      const query = z.object({ project: id, runId: id }).strict().parse(data)
+      if (query.project !== projectId) throw Error('项目已切换')
+      const task = db.preview(projectId, query.runId)
+      if (!task) throw Error('此任务已不可用')
+      return task
+    }
     case 'search': {
       const query = z
         .object({
           project: id,
           text: z.string().max(200),
-          filter: z.enum(['all', 'approval', 'done', 'failed']),
+          filter: z.enum(['all', 'pending', 'approval', 'done', 'failed']),
+          offset: z.number().int().min(0).max(10000000).optional(),
         })
         .parse(data)
       if (query.project !== projectId) throw Error('项目已切换')
-      return db.history(projectId, query.text, query.filter)
+      return db.history(projectId, query.text, query.filter, query.offset)
     }
     case 'files':
       return inventory(project().root)
@@ -670,6 +679,12 @@ async function action(type: string, data: any) {
     }
     case 'start':
       return launch(prepare(data))
+    case 'saveAnswer': {
+      const { runId } = z.object({ runId: id }).strict().parse(data)
+      const r = db.run(runId)
+      if (!r || r.id !== activeId || r.projectId !== projectId) throw Error('请重新打开要导出的任务')
+      return saveAnswer(host.home, r)
+    }
     case 'previewReport':
     case 'saveReport': {
       const query = z
@@ -728,13 +743,7 @@ async function action(type: string, data: any) {
     }
     case 'new': {
       idle()
-      const name = z
-        .string()
-        .trim()
-        .min(1)
-        .max(50)
-        .regex(/^[\p{L}\p{N}_ -]+$/u)
-        .parse(data)
+      const name = projectName.parse(data)
       const parent = join(host.home, 'projects')
       mkdirSync(parent, { recursive: true })
       const dir = join(parent, name)
