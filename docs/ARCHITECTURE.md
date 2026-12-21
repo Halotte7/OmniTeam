@@ -34,7 +34,7 @@ The production Windows host shares one workspace per user session. A second laun
 
 ## 从目标到交付
 
-1. 选定项目、模型、目标、限额、共享文件和记忆。主窗口调用 `previewShared` 在本地展开所选文本和记忆。服务端校验输入、权限、可用性和本轮候选列表。引擎以项目 ID 和实际序列化上下文计算 SHA-256，派发前重新读取并比对摘要。任何不一致都会阻止启动。后续调用使用同一份已确认副本。「仅限本地」还在引擎内独立检查，任何外部候选都会导致拒绝。
+1. 选定项目、模型、目标、限额、共享文件和记忆。需要授权核对时，主窗口调用 `previewShared` 在本地展开所选文本和记忆。服务端校验输入、权限、可用性和本轮候选列表。引擎以项目 ID 和实际序列化上下文计算 SHA-256，派发前重新读取并比对摘要。任何不一致都会阻止启动。后续调用使用同一份已确认副本。「仅限本地」还在引擎内独立检查，任何外部候选都会导致拒绝。
 2. 负责人返回一个有向无环图。调度器拒绝重复 ID、循环、缺失依赖、禁用角色和超出上限的计划。最多 6 个工作任务，最多 4 个同时运行。
 3. 每次调用都是独立请求。收到上游的任务摘要与完整稿件后，后继成员才开始。成员按职责自行选择咨询对象，答复者也能继续转询。每个任务和每轮修订各有独立的问答上限。调度器逐层交还实际答复，记录原始问题和调用编号。审核员独立复核，不参与起草。
 4. 文件名按不区分大小写分组。相同内容只保留一份。有分歧时，若预算允许，先向原作者征求折中意见，再由没有参与争议的架构师或负责人合并。仲裁只允许修改争议文件。
@@ -44,6 +44,12 @@ The production Windows host shares one workspace per user session. A second laun
 [本机交付检查](../src/core/acceptance.ts)处理新版任务中少量明确的中文单文件交付要求。识别出单个根目录 .txt 文件时，授权页显示目标文件与可选的全文长度。Ollama 的写稿格式允许先提问，提交成稿时限定该目标文件。检查在合并之后、发给审核员之前进行。缺少内容、多交文件或超限会生成系统事件，本机退回和独立审核退回各最多触发两次修订，两类合计最多三次，不增加调用上限或预算。新计划中原样照抄内置角色简介的分工会在派发前被退回。系统事件没有模型回执。恢复时按轮次去重，最终仍需审核员通过。
 
 代码入口见 [engine.ts](../src/core/engine.ts)、[protocol.ts](../src/core/protocol.ts)、[shapes.ts](../src/core/shapes.ts)。Ollama 还接收 JSON Schema，所有输出都要经过相同的数据验证。
+
+## Task entry and authorization
+
+The [composer](../src/ui/compose.tsx) stays mounted while a draft is being configured. File, permission, routing, memory and roster editors occupy an inline [panel](../src/ui/task-panel.tsx). Closing it restores focus. A recoverable previous draft lives in renderer memory for the current session. Restoring a draft resets positive budgets and automatic writes.
+
+The [shared launch policy](../src/core/launch.ts) checks both the renderer's prediction and the desktop service's fresh preview. A shortcut can only name one eligible Codex, Claude plan or local Ollama profile. The service checks the active project, profile fingerprint, absence of shared material, lack of API spending and write escalation, then enters the normal preparation and dispatch path. If a matching note arrived after the UI rendered, the service asks for review. Ordinary file proposals still require approval. Explicit multi-provider, API and context-sharing tasks use the in-page preview and digest path.
 
 ## Codex execution and account data
 
@@ -73,6 +79,8 @@ An assignment for this run pins the effective role in a copy of the roster. It c
 The [retriever](../src/core/retrieval.ts) is shared by the WebView and worker. It normalizes Unicode, uses overlapping Han character pairs and words in filenames and text, and expands explicit aliases by one hop. Local BM25 scoring uses the eligible project corpus and breaks ties by recency then ID. Project background and non-manual rules take priority. Up to six more matches fit within the remaining character limit. Short Latin identifiers, explicit versions and numbered units use boundaries. A weak partial overlap is insufficient evidence to suggest a fact. Automatic retrieval excludes archived and manual-only entries from both scoring and alias expansion. A weak cache reuses token counts only while the note object and its text are unchanged. Ranking and permissions are recalculated on every query. The live count and frozen selection skip explanation formatting. The picker generates the reasons on demand. A frozen selection binds the ordered IDs and exact shared text to the preview. A later unrelated edit cannot silently add context to an existing task.
 
 ## Routing and accounting
+
+[Discovery](../src/providers/discovery.ts) separates unauthenticated public price lookups from explicitly requested account listings. The main UI receives sanitized model IDs and normalized quotes. A profile can hold null prices while the user waits for a quote. The service, role matching and router exclude pending prices. A custom endpoint never inherits a provider's rate by spelling alone. The [catalog](../src/core/catalog.ts) supplies per-million USD prices, optional ordered input thresholds, snapshot dates and initial tiers. Old profiles retain their explicit prices. See [pricing and limitations](PRICING.md).
 
 [router.ts](../src/core/router.ts) first removes disabled, excluded, cooling, over-budget, incorrectly pinned and capability-incompatible profiles. L1, L2 and L3 express light, balanced and complex work. The initial goal uses a length and keyword heuristic. Each planned job carries its own level. Reviewer requests target at least L2, arbitration and revision target L3.
 
