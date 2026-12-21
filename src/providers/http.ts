@@ -1,5 +1,5 @@
 import { hasRates, portNumber, services, type Profile, type Receipt } from '../shared'
-import { maxOutput, ConnectionBlocked, RetryLater } from '../core/router'
+import { maxOutput, ConnectionBlocked, CredentialBlocked, RetryLater } from '../core/router'
 import { readLocalStream } from './local-stream'
 export type Transport = (url: string, init: RequestInit) => Promise<Response>
 function loopback(port: number | undefined, method: 'show' | 'tags' | 'chat') {
@@ -85,6 +85,7 @@ export function parseResponse(p: Profile, b: any): Receipt {
     input = numeric(u.input_tokens ?? u.prompt_tokens),
     output = numeric(u.output_tokens ?? u.completion_tokens)
   let cached = numeric(u.input_tokens_details?.cached_tokens ?? u.prompt_tokens_details?.cached_tokens)
+  if (p.provider === 'deepseek') cached ??= numeric(u.prompt_cache_hit_tokens)
   if (fmt === 'responses')
     text = b.output
       ?.filter((o: any) => o.type === 'message')
@@ -139,13 +140,17 @@ export async function boundedJson(res: Response, maxBytes = 2_000_000) {
     await res.body?.cancel()
     const reason =
       (
-        { 401: '认证失败', 403: '无权限', 404: '模型或接口不存在', 429: '调用频率或用量受限' } as Record<
-          number,
-          string
-        >
+        {
+          401: '认证失败',
+          402: '请检查服务商账户余额或付费权限，调整本轮预算不会充值',
+          403: '无权限',
+          404: '模型或接口不存在',
+          429: '调用频率或用量受限',
+        } as Record<number, string>
       )[res.status] ?? '请求失败'
     const message = 'HTTP ' + res.status + ' · ' + reason
-    if ([401, 403, 404].includes(res.status)) throw new ConnectionBlocked(message)
+    if (res.status === 401 || res.status === 402) throw new CredentialBlocked(message)
+    if (res.status === 403 || res.status === 404) throw new ConnectionBlocked(message)
     if ([429, 502, 503, 504].includes(res.status)) {
       const ms = retryMs(res.headers.get('retry-after'))
       if (ms > 90000) throw new ConnectionBlocked(message + '，服务要求稍后重试，本轮停止使用这条连接')
@@ -184,6 +189,9 @@ export async function callHttp(
   report?: (bytes: number) => void,
 ) {
   const { url, headers, body } = payload(p, prompt, key)
+  if (p.provider === 'deepseek' && shape && /\bJSON\b/i.test(prompt)) {
+    body.response_format = { type: 'json_object' }
+  }
   if (p.provider === 'ollama') {
     // A loopback Ollama daemon can also proxy cloud aliases. Verify before sending any context.
     const info = await boundedJson(
