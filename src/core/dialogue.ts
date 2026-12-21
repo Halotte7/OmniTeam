@@ -27,17 +27,6 @@ export function canDiscuss(r: StoredRun, pending = 0, additional = 2) {
   return extra >= needed + additional
 }
 
-export function planningAdvice(run: Run) {
-  if (run.spec.dialogueRounds == null || run.spec.consultation) return ''
-  const files =
-    ' Each job should have a boolean writesFiles. Set it to false for checks, advice and all jobs when files are disabled. Only the actual author of a requested file should set it to true.'
-  if (!run.spec.dialogueRounds || run.spec.calls < 5) return files
-  return (
-    files +
-    ' Each worker can independently ask specialists in the candidate team, follow up or seek a second opinion while executing, even if the specialist has no assigned job. For a single deliverable prefer one accountable author when the supporting work consists of clarifications. Put the disputed facts and acceptance criteria in their task. Let the worker choose whom to consult and when. Do not make separate jobs just to ask or answer questions. Still schedule distinct deliverables and independent work in parallel and respect any explicitly required roles.'
-  )
-}
-
 export const openAdvice =
   ' You may finish directly when evidence suffices. For unresolved checks required by the goal or if a specific uncertainty, disagreement or tradeoff could materially change your conclusion, consult the best qualified member by duty before committing. You decide when and whom. To consult, set message to the brief public blocker, files to [], and add ask with to (one other listed id) and question (one precise question, include the relevant evidence). Wait for the real answer. You can ask a follow-up or another specialist when justified. Do not repeat a question, invent replies or ask just to fill a round.'
 export const closeAdvice =

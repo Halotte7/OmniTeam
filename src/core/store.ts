@@ -99,6 +99,14 @@ export class Store {
       .all()
       .map((r) => String(r.id))
   }
+  // Reuse copies the opaque encrypted blob. Only the profile IDs leave SQLite.
+  // Never compare plaintext keys or return a credential fingerprint to the UI.
+  keyGroups(): string[][] {
+    return this.db
+      .prepare('SELECT json_group_array(id) AS ids FROM vault GROUP BY data HAVING count(*) > 1')
+      .all()
+      .map((row) => JSON.parse(String(row.ids)))
+  }
   saveRun(r: Run) {
     this.db
       .prepare('INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?)')

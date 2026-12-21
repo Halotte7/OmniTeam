@@ -204,6 +204,15 @@ const directory: Partial<Record<Provider, Offer[]>> = {
 export function catalog(provider: Provider): readonly Offer[] {
   return directory[provider] ?? []
 }
+
+// Keep the exact API ID on disk and on the wire. The old and new Flash IDs
+// represent a single choice when selecting routes for one credential.
+export function routeName(provider: Provider, model: string) {
+  const id = model.trim()
+  return provider === 'deepseek' && ['deepseek-v4-flash', 'deepseek-v4-flash-vision-exp'].includes(id)
+    ? 'deepseek-flash'
+    : id
+}
 const keywords: Partial<Record<Provider, string>> = {
   glm: '智谱清言 bigmodel 智谱AI',
   qwen: '阿里云 通义千问 百炼',

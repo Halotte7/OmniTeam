@@ -16,6 +16,9 @@ export const maxOutput = 4096
 // A permanent configuration error excludes only the failed connection for
 // this run. Other approved providers can still pick up the same assignment.
 export class ConnectionBlocked extends Error {}
+// Authentication and account billing failures apply to all models that
+// share the same saved credential. A missing model or a model ACL does not.
+export class CredentialBlocked extends ConnectionBlocked {}
 export class RetryLater extends Error {
   constructor(
     message: string,
@@ -59,9 +62,13 @@ export function estimate(p: Profile, usage: Usage) {
   const band = p.pricing?.bands?.findLast((b) => tokens >= b.from)
   return (tokens * (band?.input ?? p.input!) + usage.output * (band?.output ?? p.output!)) / 1e6
 }
-export function reservation(p: Profile, text: string) {
+const encoder = new TextEncoder()
+function reserveBytes(p: Profile, bytes: number) {
   if (services[p.provider][1] !== 'api') return 0
-  return estimate(p, { input: Buffer.byteLength(text, 'utf8') + 1024, output: maxOutput }) ?? Infinity
+  return estimate(p, { input: bytes + 1024, output: maxOutput }) ?? Infinity
+}
+export function reservation(p: Profile, text: string) {
+  return reserveBytes(p, encoder.encode(text).byteLength)
 }
 export function choose(
   profiles: Profile[],
@@ -73,9 +80,10 @@ export function choose(
   excluded: Set<string>,
   now = Date.now(),
 ) {
+  const bytes = encoder.encode(text).byteLength
   const options = profiles.flatMap((p) => {
     const s = stats[p.id] ?? initialStats(),
-      reserve = reservation(p, text)
+      reserve = reserveBytes(p, bytes)
     if (
       !p.enabled ||
       excluded.has(p.id) ||

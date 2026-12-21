@@ -38,33 +38,35 @@ import {
   type Receipt,
 } from '../shared'
 import { family, reviewBoundary, withinBoundary } from './team'
-import { choose, record, totals, complexity, estimate, ConnectionBlocked, RetryLater } from './router'
+import {
+  choose,
+  record,
+  totals,
+  complexity,
+  estimate,
+  ConnectionBlocked,
+  CredentialBlocked,
+  RetryLater,
+} from './router'
+import { moneyText } from './money'
 import { applyChanges, checkPath, checkText, proposals, safeAuto, snapshot } from './files'
 import { checkDelivery, textRule } from './acceptance'
 import { Workspace } from './workspace'
 import { selectedMemory } from './memory'
 import { freezeMemory } from './retrieval'
-import {
-  canDiscuss,
-  closeAdvice,
-  Dialogue,
-  NoPeerReply,
-  openAdvice,
-  planningAdvice,
-  reviewEvidence,
-} from './dialogue'
+import { canDiscuss, closeAdvice, Dialogue, NoPeerReply, openAdvice, reviewEvidence } from './dialogue'
 import {
   answer,
   context,
   decode,
   deliverables,
   draft,
-  planner,
   prompt,
   review,
   validatePlan,
   writing,
 } from './protocol'
+import { planRequest } from './planning'
 import { answerShape, draftShape, planShape, reviewShape } from './shapes'
 import type { Invoke } from '../providers'
 
@@ -81,6 +83,7 @@ export type Setup = {
   saved?: StoredRun
   additional?: number
   credentials?: Record<string, string>
+  keyGroups?: string[][]
   git?: boolean
   expectedContext?: string
 }
@@ -128,6 +131,7 @@ export class Engine {
   private cancelled = false
   private defer = new AbortController()
   private waiting = new Set<() => void>()
+  private holds = new Map<number, number>()
   private source: Map<string, string>
   private ctx: string
   private ws!: Workspace
@@ -395,6 +399,17 @@ export class Engine {
         choose(profiles, stats, role, target, text, free, new Set([...excluded, ...this.blocked])) ??
         choose(profiles, stats, role, target, text, free, this.blocked)
       if (!pick) {
+        // Another worker may have reserved nearly all of a small shared budget.
+        // Wait for a receipt, then rerun every routing and cancellation guard.
+        if (
+          this.holds.size &&
+          choose(profiles, stats, role, target, text, free + run.reserved, this.blocked)
+        ) {
+          this.event('status', 'system', role.id, '等待其他成员结算 API 预留金额', job?.id)
+          await new Promise<void>((wake) => this.waiting.add(wake))
+          n--
+          continue
+        }
         const now = Date.now()
         const soon = profiles.flatMap((p) => {
           const until = stats[p.id]?.blockedUntil
@@ -405,7 +420,30 @@ export class Engine {
             ? [until]
             : []
         })
-        if (!soon.length) throw unavailable(Error('无可用模型，请检查预算、冷却状态或能力配置。' + last))
+        if (!soon.length) {
+          const eligible = profiles.flatMap((p) => {
+            const option = choose([p], stats, role, target, text, Infinity, this.blocked, now)
+            return option ? [option.reserve] : []
+          })
+          if (eligible.length) {
+            const needed = moneyText(Math.ceil(Math.min(...eligible) * 1e6) / 1e6)
+            const left = moneyText(Math.floor(Math.max(0, free) * 1e6) / 1e6)
+            throw unavailable(
+              Error(
+                role.name +
+                  ' 的 API 预算不足。本次至少需预留 $' +
+                  needed +
+                  '，当前可用 $' +
+                  left +
+                  '。可改用低价模型或调整任务预算。' +
+                  last,
+              ),
+            )
+          }
+          throw unavailable(
+            Error(role.name + ' 暂无可用模型，请检查冷却状态、角色指定和能力设置。' + last),
+          )
+        }
         const until = Math.min(...soon)
         this.event(
           'status',
@@ -426,6 +464,7 @@ export class Engine {
       const { p, reserve } = pick
       const billing = services[p.provider][1]
       const sequence = ++run.calls
+      if (reserve > 0) this.holds.set(sequence, reserve)
       run.reserved += reserve
       if (job?.role === role.id) job.model = modelName(p)
       this.event(
@@ -518,7 +557,19 @@ export class Engine {
         }
         if (e instanceof ConnectionBlocked) {
           this.blocked.add(p.id)
-          if (!choose(profiles, stats, role, target, text, free, this.blocked)) throw unavailable(e)
+          if (e instanceof CredentialBlocked) {
+            const sameKey = this.options.keyGroups?.find((group) => group.includes(p.id))
+            for (const sibling of this.options.profiles) {
+              if (
+                sameKey?.includes(sibling.id) &&
+                sibling.provider === p.provider &&
+                sibling.endpoint === p.endpoint
+              )
+                this.blocked.add(sibling.id)
+            }
+          }
+          if (!choose(profiles, stats, role, target, text, free + run.reserved - reserve, this.blocked))
+            throw unavailable(e)
         }
       } finally {
         this.transfers.delete(sequence)
@@ -533,7 +584,11 @@ export class Engine {
             )
           stats[p.id] = updated
         }
-        run.reserved = Math.max(0, run.reserved - reserve)
+        if (this.holds.delete(sequence)) {
+          run.reserved = [...this.holds.values()].reduce((sum, held) => sum + held, 0)
+          for (const wake of this.waiting) wake()
+          this.waiting.clear()
+        }
         const charge: Charge = {
           sequence,
           modelId: p.id,
@@ -995,15 +1050,12 @@ export class Engine {
         'user',
         this.ws.versioned ? '已创建私有 Git 快照' : '使用独立草稿目录，未生成 Git 历史',
       )
+      const request = planRequest(this.team, run.spec)
       const plan = await this.ask(
         this.role('leader'),
         complexity(run.spec.goal),
-        planner(this.team, this.maxJobs, run.spec.includeAll) + planningAdvice(run),
-        {
-          team: this.team.map(({ id, duty }) => ({ id, duty })),
-          allowFiles: run.spec.allowFiles,
-          folder: run.spec.folder,
-        },
+        request.instruction,
+        request.extra,
         (v) =>
           validatePlan(
             v,
