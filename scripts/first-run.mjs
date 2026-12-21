@@ -47,7 +47,7 @@ async function check(mode, expected, label) {
     await button(label).waitFor()
     assert.ok(await button(label).isEnabled())
     assert.equal(await button('启动团队').count(), 0)
-    assert.equal(await page.locator('dialog[open], .model-pick, .roster-section').count(), 0)
+    assert.equal(await page.locator('dialog[open], .model-pick, .team-trigger').count(), 0)
     assert.ok(!(await page.locator('body').innerText()).includes(cli))
     for (const width of [320, 800, 1280]) {
       await page.setViewportSize({ width, height: 740 })

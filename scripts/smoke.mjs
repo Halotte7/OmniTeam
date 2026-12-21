@@ -121,10 +121,11 @@ try {
   assert.ok(await page.locator('.model-assignments[open]').count())
   await page.locator('.modalbody button.primary').click()
   assert.equal(
-    await page.getByText('input.txt ×', { exact: true }).count(),
+    await button(page, '移除共享文件 input.txt').count(),
     1,
     'Keep the selected file through settings navigation',
   )
+  assert.equal(await button(page, '移除共享文件 input.txt').innerText(), 'input.txt')
   const panelPromise = app.waitForEvent('window')
   await button(page, '悬浮挂件').click()
   const panel = await panelPromise
@@ -219,7 +220,7 @@ try {
     panel.evaluate((runId) => window.omni.act('checkDisk', runId), limited.run.id),
     /监视器无此权限/,
   )
-  for (const op of ['previewReport', 'saveReport', 'showReports']) {
+  for (const op of ['previewReport', 'saveReport', 'saveAnswer', 'taskPreview', 'showReports']) {
     await assert.rejects(
       panel.evaluate((type) => window.omni.act(type), op),
       /监视器无此权限/,
@@ -389,10 +390,11 @@ try {
   const search = p.getByRole('searchbox')
   await search.fill('check')
   await button(p, '已完成').click()
-  await p.locator('.taskresult').first().waitFor()
-  assert.equal(await p.locator('.taskresult').count(), 1)
+  await p.locator('.task-browser .task-entry').first().waitFor()
+  assert.equal(await p.locator('.task-browser .task-entry').count(), 1)
   await search.press('Enter')
-  await p.locator('dialog').waitFor({ state: 'detached' })
+  await p.locator('.task-browser').waitFor({ state: 'detached' })
+  assert.equal(await p.locator('dialog[open]').count(), 0)
   const added = await p.evaluate(async () => {
     const s = await window.omni.state()
     const id = crypto.randomUUID()

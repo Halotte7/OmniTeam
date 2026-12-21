@@ -1,4 +1,4 @@
-import { waitState } from './window.mjs'
+import { waitState, reviewOnly } from './window.mjs'
 import { nativeWindow } from './native-window.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -26,7 +26,7 @@ const snap = async (name) => {
   const info = await page.evaluate(() => {
     const wide = [
       ...document.querySelectorAll(
-        '.desktop,main,nav,.composer,.summary,.roster,.example,.settings,.modelrow,.intro,.modalbody,dialog,header,.runpage,.work,.rolechoices',
+        '.desktop,main,nav,.composer,.summary,.team-trigger,.starters,.tasks,.list-bar,.settings,.modelrow,.intro,.modalbody,dialog,header,.runpage,.work,.rolechoices',
       ),
     ]
       .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2)
@@ -115,7 +115,7 @@ try {
       })
     }, catalog.address().port)
   }
-  await button('核对本轮').click()
+  await reviewOnly(page)
   await snap('confirm-320')
   await button('关闭').click()
   await button('调整本轮团队').click()

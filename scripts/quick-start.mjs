@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { join, resolve } from 'node:path'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { nativeWindow } from './native-window.mjs'
 import { waitState, button } from './window.mjs'
 
@@ -82,7 +82,7 @@ try {
       await click('订阅')
       await frame('subscription')
       await click('取消')
-      await click('返回工作台')
+      await click('工作台')
       assert.equal((await state()).keys.length, 0)
     }
   } else {
@@ -170,7 +170,7 @@ try {
   assert.ok(await goal.isEditable())
   await page.keyboard.press('Escape')
   await click('模型连接')
-  await click('返回工作台')
+  await click('工作台')
   assert.equal(await goal.inputValue(), text)
   await page.keyboard.press('Control+n')
   await click('恢复上一份草稿')
@@ -198,7 +198,7 @@ try {
       if (real && stage && !stages.has(stage)) {
         console.log('Observed stage', stage)
         stages.add(stage)
-        if (['planning', 'working', 'reviewing', 'done'].includes(stage)) await frame(stage)
+        if (['planning', 'working', 'reviewing'].includes(stage)) await frame(stage)
       }
       return s.run && !s.busy
     },
@@ -233,6 +233,36 @@ try {
     'OK one click, no modal, 56, no API or file changes',
     real ? 'real ChatGPT subscription' : 'local contract fixture',
     receipts.map(({ from, charge: c }) => [from, c.ok, c.input, c.output]),
+  )
+  await page.locator('.delivery .answer').waitFor()
+  await frame('done')
+  await click('保存结果')
+  await btn('打开结果目录').waitFor()
+  const folder = join(profile, 'reports')
+  const saved = await readdir(folder)
+  assert.equal(saved.length, 1)
+  assert.equal(await readFile(join(folder, saved[0]), 'utf8'), run.result)
+  assert.deepEqual(await readdir(initial.projects[0].root), [])
+  await click('任务列表')
+  const list = page.locator('.task-browser')
+  await list.locator('.task-open').waitFor()
+  await frame('tasks')
+  const term = page.getByLabel('搜索任务与交付结果')
+  await term.fill('56')
+  await list.locator('mark').waitFor()
+  await list.locator('.peek').click()
+  await list.locator('.preview-copy .answer').waitFor()
+  assert.match(await list.locator('.preview-copy').innerText(), /\b56\b/)
+  await frame('preview')
+  await list.locator('.task-open').click()
+  await click('继续协作')
+  await page.locator('.reference').waitFor()
+  await goal.fill('请给出计算过程，再用一句话说明结果。')
+  await frame('follow')
+  assert.equal((await state()).history.length, 1)
+  assert.equal((await state()).busy, false)
+  console.log(
+    'OK saved original answer, searched and previewed it, drafted a follow-up without dispatch',
   )
   if (real && process.argv.includes('--receipt')) {
     const summary = {

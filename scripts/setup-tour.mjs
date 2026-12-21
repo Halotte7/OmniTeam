@@ -23,44 +23,42 @@ assert.deepEqual(
   ['leader', 'analyst', 'reviewer'],
 )
 const frames = [
-  ['home', 2.2, '打开工作台，识别本机 ChatGPT 登录', 'OmniTeam detects the existing Codex sign-in.'],
-  ['choose', 2.1, '添加模型，选择连接方式', 'Choose API, subscription, or Ollama.'],
-  ['search', 2.5, '直接搜 DeepSeek，查看可选型号', 'Search across providers before entering a key.'],
-  [
-    'price',
-    3.2,
-    '选中型号，自动带出服务商与单价',
-    'Both rates fill in from the catalog. No key is sent.',
-  ],
-  ...Array.from({ length: 5 }, (_, i) => [
-    'decimal-' + i,
-    i === 4 ? 2.2 : 0.24,
-    '有专属报价时，直接输入小数',
-    'Optional custom input rate of $0.035 per million tokens.',
-  ]),
-  [
-    'subscription',
-    2.8,
-    '订阅使用官方登录，无需填写单价',
-    'Subscription profiles use CLI sign-in and have no API price fields.',
-  ],
-  ['goal', 2.7, '输入目标，保留自动组队', 'Calculate the number of students in eight groups of seven.'],
-  [
-    'mode',
-    2.6,
-    '在任务下方选择只读，保留原文',
-    'Adjust file permissions inline without losing the goal.',
-  ],
+  ['home', 2.6, '打开工作台，直接写下目标', 'OmniTeam detects the existing Codex sign-in.'],
+  ['goal', 3.2, '让团队计算八组学生的总人数', 'The task is to count eight groups of seven students.'],
+  ['mode', 3.1, '在输入框下方选择文件权限', 'Choose file permissions without losing the goal.'],
   [
     'ready',
-    2.8,
-    '单个订阅连接，无共享内容，直接启动',
+    3.3,
+    '只读任务，单击启动团队',
     'One subscription profile and no shared data. Start with one click.',
   ],
-  ['planning', 2.1, '负责人拆解任务', 'The leader plans the task.'],
-  ['working', 2.6, '负责人把计算交给 Analyst', 'The leader assigns the calculation to the analyst.'],
-  ['reviewing', 2.6, '审核员复核结果', 'A separate reviewer call checks the result.'],
-  ['done', 3.6, '交付 56 人，三次订阅调用', '56 students, three subscription calls and no API calls.'],
+  ['planning', 2.6, '负责人规划工作', 'The team leader plans the task.'],
+  [
+    'working',
+    3.3,
+    '看任务交给了谁，谁正在执行',
+    'Watch the leader hand off the calculation to the analyst.',
+  ],
+  ['reviewing', 3.1, '审核员复核答案', 'A separate reviewer call checks the answer.'],
+  [
+    'done',
+    3.6,
+    '交付 56 人，可复制或保存原文',
+    '56 students, three subscription calls and no API calls. Copy or save the original.',
+  ],
+  ['tasks', 2.5, '打开任务列表，按状态筛选', 'Open the task list and filter by status.'],
+  [
+    'preview',
+    3.4,
+    '输入 56，直接预览匹配的交付结果',
+    'Search for 56 and preview the matching result in place.',
+  ],
+  [
+    'follow',
+    3.5,
+    '引用上次结果，写好下一步再决定是否启动',
+    'Draft a follow-up with the previous result. No further calls are made.',
+  ],
 ]
 const folder = mkdtempSync(resolve('.cache/quick-video-'))
 const fonts = process.env.WINDIR
@@ -78,7 +76,7 @@ for (const [i, [file, seconds, heading, caption]] of frames.entries()) {
   assert.equal(png.readUInt32BE(16), 1280)
   assert.equal(png.readUInt32BE(20), 760)
   const n = String(i + 1).padStart(2, '0')
-  const label = file.startsWith('decimal') ? '05' : String(i > 8 ? i - 3 : i + 1).padStart(2, '0')
+  const label = n
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" width="1408" height="896">',
     '<rect width="1408" height="896" fill="#10192d"/>',
@@ -104,10 +102,7 @@ for (const [i, [file, seconds, heading, caption]] of frames.entries()) {
   })
   writeFileSync(join(folder, n + '.png'), render.render().asPng())
   lines.push("file '" + n + ".png'", 'duration ' + (len / 25).toFixed(2))
-  if (!file.startsWith('decimal-') || file === 'decimal-4') {
-    const start = file === 'decimal-4' ? tick - 24 : tick
-    subs.push([String(subs.length + 1), stamp(start) + ' --> ' + stamp(tick + len), caption].join('\n'))
-  }
+  subs.push([n, stamp(tick) + ' --> ' + stamp(tick + len), caption].join('\n'))
   tick += len
 }
 lines.push("file '" + frames.length + ".png'")
@@ -173,6 +168,8 @@ if (process.argv.includes('--publish-reviewed')) {
     ['decimal-4', 'model-decimal'],
     ['ready', 'quick-workspace'],
     ['done', 'quick-result'],
+    ['working', 'quick-handoff'],
+    ['preview', 'quick-preview'],
   ])
     copy(join(dir, file + '.png'), target + '.png')
   copy(join(dir, 'receipt.json'), 'quick-receipts.json')

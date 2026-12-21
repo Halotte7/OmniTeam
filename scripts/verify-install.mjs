@@ -21,6 +21,7 @@ function installed() {
 }
 const initialState = installed()
 const supported = {
+  '0.6.0': '031b7f69b1237c4f065dfe8f8dabf15d8ef1c0288fcf8fd68a0ab45a2abc766a',
   '0.2.0': '427a515018cb348ccdaba995bb0f557c403ebf6ba54e5a6a62dba4b998bdb4e3',
   '0.3.0': '1faabeeffdfe9b2e9d026cb830b0b33fab6191674a3eac14c763627b4b74578e',
   '0.4.0': 'bb788702e490a6e906a9ff7f1ebe7612f4a29b40af88439b78353499e551de94',

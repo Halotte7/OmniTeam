@@ -97,9 +97,9 @@ export async function seedUpgrade(dir, home, from) {
       await api('appearance', 'dark')
       await api(
         'memory',
-        from === '0.4.0' || from === '0.5.0'
-          ? { project: s.projectId, version: 0, edit: { action: 'brief', text: 'Upgrade fixture' } }
-          : 'Upgrade fixture',
+        from === '0.2.0' || from === '0.3.0'
+          ? 'Upgrade fixture'
+          : { project: s.projectId, version: 0, edit: { action: 'brief', text: 'Upgrade fixture' } },
       )
       const id = randomUUID()
       await api('model', {
