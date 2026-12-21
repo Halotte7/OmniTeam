@@ -47,9 +47,6 @@ export function Connections({ s, back, direct }: { s: Snapshot; back: () => void
           <p>管理你的订阅、API 和本地模型。</p>
         </div>
         <div className="row connect-actions">
-          <button className="bare" onClick={back}>
-            返回工作台
-          </button>
           <button
             className="primary"
             disabled={s.busy || !!s.connecting}
@@ -169,12 +166,9 @@ export function Connections({ s, back, direct }: { s: Snapshot; back: () => void
           </p>
           <div>启动 Ollama 后，添加已安装模型。默认只访问 127.0.0.1:11434。</div>
         </div>
-      </details>
-      <details>
-        <summary>Claude Code 的两种连接有什么区别？</summary>
         <p>
-          订阅连接要求官方 CLI 返回已登录的 Claude 套餐。独立 API 连接使用你单独保存的 API
-          Key，需设置正数预算。两者不会互相借用凭据。请在厂商账户检查额外付费设置。
+          Claude Code 订阅使用官方 CLI 登录。Claude API
+          单独配置密钥与预算，二者不共用凭据。请在厂商账户检查额外付费设置。
         </p>
       </details>
       {remove && (

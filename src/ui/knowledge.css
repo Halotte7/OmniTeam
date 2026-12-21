@@ -422,17 +422,6 @@ label.only-manual {
   white-space: pre-wrap;
 }
 
-.navigation .pending-entry span {
-  margin-left: auto;
-  font:
-    600 12px Plex,
-    monospace;
-  color: #c4ceff;
-}
-.recentlist .dot.shelved,
-.recentlist .dot.interrupted {
-  background: var(--blue);
-}
 .saved-at {
   margin-left: 10px;
   font-size: 12px;

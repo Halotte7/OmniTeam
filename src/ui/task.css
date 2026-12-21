@@ -265,3 +265,58 @@
 .plan-help small {
   grid-column: 2;
 }
+.permission-choices button > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.expanded-modes {
+  align-items: stretch;
+}
+.expanded-modes button {
+  flex-direction: column;
+  align-items: start;
+  justify-content: start;
+  padding: 13px;
+  text-align: start;
+  gap: 5px;
+  white-space: normal;
+  border-radius: 11px;
+}
+.expanded-modes button.active {
+  border: 1px solid color-mix(in srgb, var(--line), var(--blue) 35%);
+}
+.expanded-modes small {
+  line-height: 1.65;
+  color: var(--sub);
+  font-weight: 450;
+}
+.filelist label {
+  border-radius: 8px;
+}
+.filelist label:has(input:checked) {
+  background: var(--tint);
+  color: var(--blue);
+}
+.filelist bdi,
+.selected bdi {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: start;
+}
+.filelist label:has(input:disabled) {
+  cursor: default;
+  opacity: 0.66;
+}
+@container task (max-width:580px) {
+  .expanded-modes {
+    flex-direction: column;
+  }
+  .expanded-modes button {
+    padding: 10px;
+    gap: 3px;
+  }
+  .permission-choices:not(.expanded-modes) button {
+    padding-inline: 4px;
+  }
+}

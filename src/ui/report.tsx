@@ -3,6 +3,42 @@ import { CircleCheck, Download, FolderOpen, ShieldCheck } from 'lucide-react'
 import { summaryOnly, type Run, type ReportPreview, type ReportScope } from '../shared'
 import { act, Modal, Copy } from './common'
 
+export function SaveAnswer({ runId }: { runId: string }) {
+  const [file, saved] = useState('')
+  const [saving, pending] = useState(false)
+  if (file)
+    return (
+      <button
+        className="bare"
+        title={'已保存并核对 · ' + file}
+        onClick={() => act('showReports')}
+        aria-label="打开结果目录"
+      >
+        <FolderOpen />
+        <span role="status">已保存 · 打开目录</span>
+      </button>
+    )
+  return (
+    <button
+      className="bare"
+      title="仅将答复原文保存为本机 TXT，文件保存在应用数据的 reports 目录"
+      disabled={saving}
+      onClick={async () => {
+        if (saving) return
+        pending(true)
+        try {
+          saved(await act('saveAnswer', { runId }))
+        } finally {
+          pending(false)
+        }
+      }}
+    >
+      <Download />
+      {saving ? '正在保存' : '保存结果'}
+    </button>
+  )
+}
+
 export function ReportDialog({ r, close }: { r: Run; close: () => void }) {
   const [scope, setScope] = useState<ReportScope>(summaryOnly)
   const [preview, setPreview] = useState<ReportPreview>()

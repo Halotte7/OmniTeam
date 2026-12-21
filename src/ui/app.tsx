@@ -1,30 +1,33 @@
 import { version } from '../../package.json'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
 import {
+  ArrowLeft,
   BookOpen,
   ChevronDown,
-  ChevronRight,
-  Clock3,
+  FolderClosed,
+  FolderOpen,
+  ListRestart,
+  ListFilter,
   Menu,
   Moon,
-  Sun,
-  Search,
-  FolderOpen,
-  LayoutDashboard,
-  ListRestart,
   Network,
+  NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelTopOpen,
   Plus,
   ShieldCheck,
+  Sun,
   UsersRound,
   X,
 } from 'lucide-react'
-import { previousModels, referenceFrom, stageNames, type Snapshot, type RequestSpec } from '../shared'
-import { TaskSearch } from './search'
+import { previousModels, projectName, referenceFrom, type Snapshot, type RequestSpec } from '../shared'
+import { TaskList } from './search'
+import { Drafts } from './drafts'
 import { Backlog } from './recovery'
-import { act, Modal, currentProject, emptySpec } from './common'
+import { act, Modal, currentProject, emptySpec, Pill } from './common'
 import { Connections, Team } from './settings'
 import { Memory } from './memory'
 import { Compose } from './compose'
@@ -35,83 +38,153 @@ import './live.css'
 import './knowledge.css'
 import './setup.css'
 import './task.css'
+import './workspace.css'
+import './run.css'
 
 const mini = location.hash === '#monitor'
-const pages = [
-  ['work', '工作台', LayoutDashboard],
+const settings = [
+  ['memory', '项目记忆', BookOpen],
   ['team', '团队角色', UsersRound],
   ['connect', '模型连接', Network],
-  ['memory', '项目记忆', BookOpen],
 ] as const
+
 function Desktop({ s }: { s: Snapshot }) {
-  const [page, go] = useState('work'),
-    [modal, open] = useState(''),
-    [name, rename] = useState('')
-  const [prior, setPrior] = useState<string[]>()
-  const [fresh, resetTask] = useState(0)
+  const [page, go] = useState('work')
+  const [modal, open] = useState('')
+  const [name, rename] = useState('')
+  const validName = projectName.safeParse(name).success
   const [adding, startAdding] = useState(false)
-  const [seed, setSeed] = useState<RequestSpec>(),
-    [epoch, bump] = useState(0)
-  useEffect(() => {
-    if (s.focus && !document.querySelector('dialog[open]')) {
-      expand(false)
-      go('work')
-    }
-  }, [s.focus?.id])
+  const [epoch, bump] = useState(0)
+  const [drafts] = useState(() => new Drafts())
+  const [drawer, expand] = useState(false)
+  const [collapsed, fold] = useState(false)
+  const [request, focusSearch] = useState(0)
+  const [draftFor, stage] = useState<string>()
+  const previous = useRef('work')
   const project = currentProject(s)
   const locked = s.busy || !!s.connecting
   const dark = s.theme === 'dark'
-  const [drawer, expand] = useState(false)
+  const list = page === 'tasks'
+  const work = page === 'work'
+  const staging = !!s.run && s.run.id === draftFor
+  const composing = work && (!s.run || staging)
+  const resume = drafts.read(project.id).draft
+  const [switching, wait] = useState(false)
   const show = (key: string) => {
     expand(false)
-    startAdding(false)
+    if (key !== 'tasks' && key !== 'connect') startAdding(false)
     go(key)
   }
-  const navigate = async (run = '', prefill?: RequestSpec) => {
-    if (!run && !prefill && !s.run) {
-      if (page === 'work') resetTask((n) => n + 1)
-      show('work')
-      open('')
-      return
-    }
-    await act('run', run)
-    setPrior(prefill && s.run ? previousModels(s.run) : undefined)
-    setSeed(prefill)
-    bump((n) => n + 1)
-    show('work')
-    open('')
+  const browse = () => {
+    if (!list) previous.current = page
+    show('tasks')
+    focusSearch((n) => n + 1)
   }
   const close = () => {
     open('')
     rename('')
   }
-  const select = async (op: string, data?: string) => {
-    await act(op, data)
+  const returnToRun = () => {
+    stage(undefined)
     show('work')
-    setPrior(undefined)
-    setSeed(undefined)
-    bump((n) => n + 1)
     close()
   }
+  const navigate = async (run = '', prefill?: RequestSpec, returning = false) => {
+    if (switching) return
+    if (run && run === s.run?.id) {
+      return returnToRun()
+    }
+    if (returning && staging) return show('work')
+    // A second editor can be opened while the scheduler owns the project.
+    // Leave the active run and the monitor alone, and never enqueue a launch.
+    if (s.busy && s.run && !run && !prefill) {
+      if (!returning) drafts.begin(project.id)
+      stage(s.run.id)
+      bump((n) => n + 1)
+      show('work')
+      return
+    }
+    if (locked) return
+    wait(true)
+    try {
+      if (s.run || run) await act('run', run)
+      if (!run && !returning) {
+        drafts.begin(
+          project.id,
+          prefill && { spec: prefill, models: s.run ? previousModels(s.run) : undefined },
+        )
+      }
+      bump((n) => n + 1)
+      stage(undefined)
+      show('work')
+      close()
+    } finally {
+      wait(false)
+    }
+  }
+  const select = async (op: string, data?: string) => {
+    if (switching) return
+    wait(true)
+    try {
+      if (op !== 'switch' || data !== project.id) await act(op, data)
+      stage(undefined)
+      show('work')
+      close()
+    } finally {
+      wait(false)
+    }
+  }
+  useEffect(() => {
+    if (s.focus && !document.querySelector('dialog[open]')) returnToRun()
+  }, [s.focus?.id])
+  useEffect(() => {
+    document.querySelector('main')?.scrollTo(0, 0)
+  }, [page, s.run?.id, epoch])
+  useEffect(() => {
+    if (!drawer) return
+    const close = document.querySelector<HTMLButtonElement>('nav .rail-toggle')!
+    const observer = new ResizeObserver(() => {
+      if (!close.offsetWidth) expand(false)
+    })
+    observer.observe(close)
+    close.focus()
+    return () => observer.disconnect()
+  }, [drawer])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (modal || document.querySelector('dialog[open]') || e.isComposing) return
-      if (e.key === 'Escape') expand(false)
-      if (!e.ctrlKey || e.altKey || e.metaKey) return
-      if (e.key.toLowerCase() === 'k') {
+      if (e.key === 'Escape' && drawer) {
         e.preventDefault()
         expand(false)
-        open('search')
-      } else if (e.key.toLowerCase() === 'n' && !locked) {
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLButtonElement>('header .rail-toggle')?.focus(),
+        )
+        return
+      }
+      if (!e.ctrlKey || e.altKey || e.metaKey || e.repeat) return
+      if (e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        void navigate()
+        browse()
+      } else if (e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        if (!s.connecting) void navigate()
+      } else if (e.key.toLowerCase() === 'b' && !/INPUT|TEXTAREA/.test((e.target as Element)?.tagName)) {
+        e.preventDefault()
+        fold((x) => !x)
       }
     }
-    addEventListener('keydown', keys)
-    return () => removeEventListener('keydown', keys)
+    addEventListener('keydown', keys, true)
+    return () => removeEventListener('keydown', keys, true)
   })
   return (
-    <div className={'desktop' + (drawer ? ' show-rail' : '') + (dark ? ' dark' : '')}>
+    <div
+      className={
+        'desktop' +
+        (drawer ? ' show-rail' : '') +
+        (dark ? ' dark' : '') +
+        (collapsed ? ' collapsed' : '')
+      }
+    >
       {drawer && <button className="rail-scrim" aria-label="收起导航" onClick={() => expand(false)} />}
       <nav aria-label="主导航">
         <div className="brand row">
@@ -120,23 +193,38 @@ function Desktop({ s }: { s: Snapshot }) {
           <button className="bare icon rail-toggle" aria-label="关闭导航" onClick={() => expand(false)}>
             <X />
           </button>
+          <button
+            className="bare icon fold-button"
+            aria-label="折叠侧栏"
+            title="折叠侧栏 · Ctrl B"
+            onClick={() => fold(true)}
+          >
+            <PanelLeftClose />
+          </button>
         </div>
-        <button className="new" aria-label="新任务" disabled={locked} onClick={() => navigate()}>
+        <button
+          className="new"
+          aria-label="新任务"
+          aria-keyshortcuts="Control+N"
+          disabled={!!s.connecting || switching}
+          title={s.busy ? '先写下一项草稿，不影响当前任务' : '新任务 · Ctrl N'}
+          onClick={() => navigate()}
+        >
           <Plus />
-          新任务<span>Ctrl N</span>
+          新任务<kbd>Ctrl N</kbd>
         </button>
         <div className="navigation">
-          {pages.map(([key, label, Icon]) => (
-            <button
-              key={key}
-              className={page === key ? 'active' : ''}
-              aria-current={page === key ? 'page' : undefined}
-              onClick={() => show(key)}
-            >
-              <Icon />
-              {label}
-            </button>
-          ))}
+          <button
+            className={list ? 'active' : ''}
+            aria-current={list ? 'page' : undefined}
+            onClick={browse}
+            aria-label="任务列表"
+            aria-keyshortcuts="Control+K"
+            title="搜索任务 · Ctrl K"
+          >
+            <ListFilter />
+            任务列表<kbd>Ctrl K</kbd>
+          </button>
           {!!s.backlog && (
             <button
               className="pending-entry"
@@ -144,50 +232,79 @@ function Desktop({ s }: { s: Snapshot }) {
                 expand(false)
                 open('backlog')
               }}
+              title="所有项目的待办任务"
               aria-label="待继续与待批准"
             >
               <ListRestart />
               待办任务 <span>{s.backlog}</span>
             </button>
           )}
+          {s.run && !work && !s.busy && (
+            <button className="return-run" onClick={returnToRun} title={s.run.spec.goal}>
+              <Pill run={s.run} />
+              <span>{s.run.spec.goal}</span>
+            </button>
+          )}
+          {!composing && resume && (
+            <button
+              className="return-draft"
+              title={resume.spec.goal}
+              aria-label="返回草稿"
+              onClick={() => (s.run ? navigate('', undefined, true) : show('work'))}
+              disabled={!!s.run && !!s.connecting}
+            >
+              <NotebookPen />
+              返回草稿
+            </button>
+          )}
         </div>
-        <div className="row recents">
-          <Clock3 />
-          最近任务
-          <div className="fill" />
+        <div className="project-title row">
+          <span className="fill">项目</span>
           <button
             className="bare icon"
-            aria-label="搜索历史"
-            title="搜索任务  Ctrl K"
+            disabled={locked}
+            title="新建或打开项目"
+            aria-label="新建或打开项目"
             onClick={() => {
               expand(false)
-              open('search')
+              open('new')
             }}
           >
-            <Search />
+            <Plus />
           </button>
         </div>
-        <div className="recentlist">
-          {s.history.length ? (
-            s.history.slice(0, 30).map((h) => (
-              <button
-                className={h.id === s.run?.id && page === 'work' ? 'chosen' : ''}
-                title={h.spec.goal}
-                key={h.id}
-                disabled={locked && h.id !== s.run?.id}
-                onClick={() => (locked ? show('work') : navigate(h.id))}
-              >
-                <span className="title">{h.spec.goal}</span>
-                <small>
-                  <i className={'dot ' + h.stage} />
-                  <span>{stageNames[h.stage]}</span>
-                  {new Date(h.created).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
-                </small>
-              </button>
-            ))
-          ) : (
-            <small>还没有任务记录</small>
-          )}
+        <div className="projects navigation">
+          {s.projects.map((p) => (
+            <button
+              key={p.id}
+              title={p.root}
+              aria-label={'切换到 ' + p.name}
+              className={p.id === project.id ? 'active' : ''}
+              aria-current={p.id === project.id ? 'true' : undefined}
+              disabled={p.id !== project.id && (locked || switching)}
+              onClick={() => select('switch', p.id)}
+            >
+              {p.id === project.id ? <FolderOpen /> : <FolderClosed />}
+              <span>{p.name}</span>
+              {p.id !== project.id && drafts.read(p.id).draft && <i className="dot" title="有草稿" />}
+            </button>
+          ))}
+        </div>
+        <div className="navigation rail-settings">
+          {settings.map(([key, label, Icon]) => (
+            <button
+              key={key}
+              className={page === key ? 'active' : ''}
+              aria-current={page === key ? 'page' : undefined}
+              onClick={() => {
+                startAdding(false)
+                show(key)
+              }}
+            >
+              <Icon />
+              {label}
+            </button>
+          ))}
         </div>
         <div className="sidebar-bottom">
           <ShieldCheck size={16} />
@@ -202,7 +319,7 @@ function Desktop({ s }: { s: Snapshot }) {
           </button>
         </div>
       </nav>
-      <header className="row">
+      <header className="row" inert={drawer}>
         <button
           className="bare icon rail-toggle"
           aria-label="展开导航"
@@ -211,6 +328,38 @@ function Desktop({ s }: { s: Snapshot }) {
         >
           <Menu />
         </button>
+        {collapsed && (
+          <button
+            className="bare icon fold-button"
+            aria-label="展开侧栏"
+            title="展开侧栏 · Ctrl B"
+            onClick={() => fold(false)}
+          >
+            <PanelLeftOpen />
+          </button>
+        )}
+        {work && s.run && !staging && (
+          <button
+            className="bare back-tasks"
+            aria-label="返回任务列表"
+            title="返回任务列表"
+            onClick={browse}
+          >
+            <ArrowLeft />
+            <span>任务列表</span>
+          </button>
+        )}
+        {!work && !list && (
+          <button
+            className="bare home-link"
+            aria-label="工作台"
+            title="返回工作台"
+            onClick={() => show('work')}
+          >
+            <ArrowLeft />
+            <span>工作台</span>
+          </button>
+        )}
         <button
           disabled={locked}
           className="bare project"
@@ -221,20 +370,29 @@ function Desktop({ s }: { s: Snapshot }) {
           <span>{project.name}</span>
           <ChevronDown size={13} />
         </button>
-        <ChevronRight className="crumb" size={13} />
-        <span className="crumb">{pages.find((p) => p[0] === page)?.[1]}</span>
         <div className="fill" />
-        <button
-          className="bare search-trigger"
-          aria-label="搜索任务"
-          title="搜索任务  Ctrl K"
-          onClick={() => open('search')}
-        >
-          <Search />
-          <span>搜索</span>
-          <kbd>Ctrl K</kbd>
-        </button>
-        <i className="header-rule" />
+        {!work && s.run && s.busy && (
+          <button
+            className="bare active-shortcut"
+            aria-label="返回进行中的任务"
+            title={s.run.spec.goal}
+            onClick={returnToRun}
+          >
+            <Pill run={s.run} />
+            <span>查看进度</span>
+          </button>
+        )}
+        {!composing && (
+          <button
+            className="bare icon quick-new"
+            aria-label="创建新任务"
+            title="新任务 · Ctrl N"
+            disabled={!!s.connecting}
+            onClick={() => navigate()}
+          >
+            <Plus />
+          </button>
+        )}
         <button
           className={'bare widget-btn ' + (s.widget ? 'active' : '')}
           aria-label={s.widget ? '收起挂件' : '悬浮挂件'}
@@ -244,13 +402,14 @@ function Desktop({ s }: { s: Snapshot }) {
           <span>{s.widget ? '收起挂件' : '悬浮挂件'}</span>
         </button>
       </header>
-      <main key={s.projectId}>
+      <main key={s.projectId} inert={drawer}>
         <div hidden={page !== 'work'} className="work-view">
-          {s.run ? (
+          {s.run && !staging ? (
             <RunPage
               s={s}
               key={s.run.id}
               r={s.run}
+              onForget={() => drafts.forgetSource(project.id, s.run!.id)}
               reuse={() =>
                 navigate('', {
                   ...s.run!.spec,
@@ -278,10 +437,9 @@ function Desktop({ s }: { s: Snapshot }) {
             <Compose
               s={s}
               key={epoch}
-              seed={seed}
-              prior={prior}
-              visible={page === 'work'}
-              fresh={fresh}
+              drafts={drafts}
+              returnToRun={returnToRun}
+              visible={work}
               config={(direct = false) => {
                 startAdding(direct)
                 go('connect')
@@ -289,16 +447,30 @@ function Desktop({ s }: { s: Snapshot }) {
             />
           )}
         </div>
-        {page === 'team' && <Team s={s} />}
-        {page === 'connect' && (
-          <Connections key={String(adding)} s={s} direct={adding} back={() => show('work')} />
+        <TaskList
+          s={s}
+          full={list}
+          visible={list || composing}
+          request={request}
+          browse={browse}
+          open={navigate}
+          close={() => show(previous.current)}
+        />
+        {(page === 'team' || (list && previous.current === 'team')) && (
+          <div hidden={list}>
+            <Team s={s} />
+          </div>
+        )}
+        {(page === 'connect' || (list && previous.current === 'connect')) && (
+          <div hidden={list}>
+            <Connections key={String(adding)} s={s} direct={adding} back={() => show('work')} />
+          </div>
         )}
         <div hidden={page !== 'memory'} className="memory-view">
           <Memory s={s} openRun={navigate} />
         </div>
       </main>
       {modal === 'backlog' && <Backlog s={s} close={close} open={(id) => select('openPending', id)} />}
-      {modal === 'search' && <TaskSearch s={s} close={close} open={navigate} />}
       {modal === 'project' && (
         <Modal name="项目空间" close={close}>
           {s.projects.map((p) => (
@@ -330,16 +502,31 @@ function Desktop({ s }: { s: Snapshot }) {
             项目名称
             <input
               autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && validName && !e.nativeEvent.isComposing && !e.repeat)
+                  void select('new', name.trim())
+              }}
               maxLength={50}
               value={name}
               onChange={(e) => rename(e.target.value)}
               placeholder="例如 社区图书馆"
             />
           </label>
-          <p>项目会保存在 OmniTeam 本地数据目录，也可以直接打开现有目录。</p>
-          <button className="primary right" disabled={!name.trim()} onClick={() => select('new', name)}>
-            创建项目
-          </button>
+          <p>新项目保存在 OmniTeam 本地数据目录。已有文件可以直接打开所在目录。</p>
+          {name.trim() && !validName && <p role="alert">名称仅支持文字、数字、空格、下划线和短横线。</p>}
+          <div className="row end">
+            <button onClick={() => select('open')} disabled={switching}>
+              <FolderOpen />
+              打开现有目录
+            </button>
+            <button
+              className="primary"
+              disabled={switching || !validName}
+              onClick={() => select('new', name.trim())}
+            >
+              创建项目
+            </button>
+          </div>
         </Modal>
       )}
     </div>

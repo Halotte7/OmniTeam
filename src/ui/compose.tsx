@@ -1,19 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import type { Drafts } from './drafts'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  FilePlus2,
+  BookOpen,
   FileText,
   Layers3,
   Paperclip,
-  Plus,
+  UsersRound,
+  SlidersHorizontal,
+  RotateCcw,
   ArrowRight,
   CornerDownRight,
   X,
   ScanSearch,
   ShieldCheck,
-  Workflow,
+  Columns2,
 } from 'lucide-react'
 import {
   available,
@@ -23,6 +26,7 @@ import {
   needsSeparateLogin,
   channel,
   modelName,
+  requestSchema,
   services,
   shareableNotes,
   notesFor,
@@ -36,56 +40,45 @@ import { MemoryPicker } from './memory'
 import { ruleLabel, textRule } from '../core/acceptance'
 import { family } from '../core/team'
 import { CodexAction } from './codex'
-import { act, currentProject, emptySpec } from './common'
+import { act, currentProject, emptySpec, conciseModel, Pill } from './common'
 import { TaskPanel } from './task-panel'
 import { quickLaunch } from '../core/launch'
 import { moneyValue, moneyText } from '../core/money'
 import { Budget } from './budget'
 
 const examples = [
+  ['整理资料', '请整理我选中的资料，提炼关键结论、依据和仍需核实的问题，按重要性排列。', BookOpen],
+  ['对比方案', '请比较方案 A 和方案 B 的成本、效果和风险，先给出建议，再用表格说明理由。', Columns2],
   [
-    '并行创作',
-    '为社区图书馆并行准备两份中文文案。welcome.md 写一句欢迎语，hours.txt 写开放时间，周二至周日 9:00 至 17:00，周一闭馆。审核后交付这两个文件。',
-    FilePlus2,
-    '并行生成两份图书馆文案',
-  ],
-  [
-    '代码审查',
-    '请分析我选中的代码文件，分别检查逻辑正确性与可维护性，按严重程度列出问题、证据和修复建议。只在回复中给出报告。',
+    '检查代码',
+    '请检查我选中的代码，按严重程度列出问题。给出文件位置、原因、修复建议和验证方法。',
     ScanSearch,
-    '检查逻辑与可维护性',
-  ],
-  [
-    '核对争议',
-    '为社区能源站写一份不超过 100 字的光伏计费公示，只交付 meter.txt。原始读数为 1875 Wh，旧汇总误标成 1875 kWh。单价为每千瓦时 1.20 元，按原始电量计费。草稿先把电量四舍五入再计费，两种算法金额不同。请核清分歧，写明电量、单价、金额与依据。电量和金额展示两位小数。',
-    Workflow,
-    '让团队自主核对电量与计费口径',
   ],
 ] as const
 
 export function Compose({
   s,
-  seed,
-  prior,
+  drafts,
+  returnToRun,
   config,
   visible,
-  fresh,
 }: {
   s: Snapshot
-  seed?: RequestSpec
-  prior?: string[]
+  drafts: Drafts
+  returnToRun: () => void
   config: (direct?: boolean) => void
   visible: boolean
-  fresh: number
 }) {
-  const [spec, set] = useState<RequestSpec>(seed || emptySpec)
+  const [initial] = useState(() => drafts.read(s.projectId))
+  const prior = initial.draft?.models
+  const [spec, set] = useState<RequestSpec>(initial.draft?.spec || emptySpec)
   const rule = textRule(spec)
   const [modal, switchPanel] = useState('')
-  const [budget, enterBudget] = useState(seed?.budget ? moneyText(seed.budget) : '')
+  const [budget, enterBudget] = useState('')
   const [failure, showFailure] = useState('')
-  const [backup, stash] = useState<{ spec: RequestSpec; models?: string[] }>()
+  const [backup, stash] = useState(initial.previous)
   const textarea = useRef<HTMLTextAreaElement>(null)
-  const lastFresh = useRef(fresh)
+  const sent = useRef(false)
   const pending = useRef(false)
   const open = (name: string) => {
     if (pending.current) return
@@ -95,6 +88,12 @@ export function Compose({
   }
   const [files, load] = useState<{ files: string[]; truncated: boolean }>()
   const [query, filter] = useState('')
+  const matches =
+    files?.files.filter((path) => path.toLowerCase().includes(query.trim().toLowerCase())) ?? []
+  const toggleFile = (path: string) => {
+    if (spec.selected.includes(path)) setSpec({ selected: spec.selected.filter((f) => f !== path) })
+    else if (spec.selected.length < 30) setSpec({ selected: [...spec.selected, path] })
+  }
   const [chosen, choose] = useState<string[] | undefined>(prior)
   const opted = (id: string) => !chosen || chosen.includes(id)
   const [consent, allow] = useState(false)
@@ -122,8 +121,17 @@ export function Compose({
   const budgetOnly = hasPaid && !ready.some((p) => services[p.provider][1] !== 'api')
   const budgetValid =
     !!spec.localOnly || !hasPaid || budget === '' || moneyValue(budget, 'budget') !== undefined
+  const limitsValid =
+    requestSchema.shape.calls.safeParse(spec.calls).success &&
+    requestSchema.shape.parallel.safeParse(spec.parallel).success
   const canContinue =
-    !!spec.goal.trim() && !s.connecting && !s.busy && !outdated && effective.length > 0 && budgetValid
+    !!spec.goal.trim() &&
+    !s.connecting &&
+    !s.busy &&
+    !outdated &&
+    effective.length > 0 &&
+    budgetValid &&
+    limitsValid
   const localMode = !!spec.localOnly
   const setup = !localMode && !ready.length && enabled.length === 1 ? codex : undefined
   const direct =
@@ -150,7 +158,7 @@ export function Compose({
     setSpec({ budget: moneyValue(raw, 'budget') ?? 0 })
   }
   const finalSpec = hasApi && !localMode ? spec : { ...spec, budget: 0 }
-  const quick = quickLaunch(finalSpec, effective, selectedNotes.length)
+  const quick = !s.run && quickLaunch(finalSpec, effective, selectedNotes.length)
   const focusGoal = () => {
     requestAnimationFrame(() => {
       const target = textarea.current
@@ -168,18 +176,21 @@ export function Compose({
     }
     focusGoal()
   }, [visible])
-  useEffect(() => {
-    if (lastFresh.current === fresh) return
-    lastFresh.current = fresh
-    if (spec.goal || spec.reference || spec.selected.length) stash({ spec, models: chosen })
-    set(emptySpec)
-    choose(undefined)
-    enterBudget('')
-    switchPanel('')
-    allow(false)
-    showFailure('')
+  useLayoutEffect(() => {
+    if (!sent.current) drafts.save(s.projectId, { spec, models: chosen })
+  }, [s.projectId, drafts, spec, chosen])
+  const submitted = () => {
+    sent.current = true
+    drafts.sent(project.id)
+  }
+  function example(text: string) {
+    editGoal(text)
     focusGoal()
-  }, [fresh])
+    const part = '方案 A 和方案 B'
+    const start = text.indexOf(part)
+    if (start !== -1)
+      requestAnimationFrame(() => textarea.current?.setSelectionRange(start, start + part.length))
+  }
   function editGoal(goal: string) {
     setSpec({ goal })
     if (modal === 'confirm' || modal === 'memory' || modal === 'team') switchPanel('')
@@ -240,6 +251,7 @@ export function Compose({
     showFailure('')
     try {
       await act('quickStart', { project: project.id, spec: finalSpec, model: effective[0] })
+      submitted()
     } catch (e) {
       showFailure(e instanceof Error ? e.message : '未能启动任务，请核对本轮设置')
     } finally {
@@ -259,6 +271,7 @@ export function Compose({
         consent,
         sharedDigest: preview.digest,
       })
+      submitted()
       switchPanel('')
     } catch (error) {
       setPreview(undefined)
@@ -280,11 +293,12 @@ export function Compose({
         <div>
           <h1>{spec.reference ? '继续协作' : '新建任务'}</h1>
           {!ready.length && <p role="status">{hint}</p>}
-          {backup && !spec.goal && !spec.reference && (
+          {backup && !spec.goal && !spec.reference && !spec.selected.length && (
             <button
               className="bare undo-draft"
               onClick={() => {
-                set({ ...backup.spec, budget: 0, mode: 'guided' })
+                drafts.restore(s.projectId)
+                set(backup.spec)
                 enterBudget('')
                 choose(backup.models)
                 stash(undefined)
@@ -292,6 +306,7 @@ export function Compose({
                 focusGoal()
               }}
             >
+              <RotateCcw />
               恢复上一份草稿
             </button>
           )}
@@ -313,6 +328,30 @@ export function Compose({
           </button>
         ) : null}
       </div>
+      {s.run && (
+        <div className="editing-next">
+          <button
+            className="bare"
+            title={s.run.spec.goal}
+            onClick={returnToRun}
+            aria-label="返回当前任务"
+          >
+            <Pill run={s.run} />
+            <span className="fill">{s.run.spec.goal}</span>
+            <strong>
+              {s.busy
+                ? '查看进度'
+                : s.run.stage === 'approval'
+                  ? '核对文件'
+                  : s.run.stage === 'done'
+                    ? '查看结果'
+                    : '查看任务'}
+            </strong>
+            <ArrowRight />
+          </button>
+          {s.busy && <small>现在可以写下一项草稿。当前任务结束后，由你决定是否启动。</small>}
+        </div>
+      )}
       <div className="composer" aria-busy={submitting}>
         {spec.reference && (
           <div className="reference row">
@@ -337,10 +376,11 @@ export function Compose({
           placeholder={
             spec.reference
               ? '说明下一步要补充、检查或修改的内容…'
-              : '写下想完成的事，团队会自动分工、协作和审核…'
+              : '写下目标，团队会自动分工、协作并审核结果…'
           }
           value={spec.goal}
           maxLength={6000}
+          aria-keyshortcuts="Control+Enter"
           onChange={(e) => editGoal(e.target.value)}
           onKeyDown={(e) => {
             if (
@@ -361,13 +401,16 @@ export function Compose({
             {spec.selected.map((path) => (
               <button
                 key={path}
+                aria-label={'移除共享文件 ' + path}
+                title={'移除共享文件 ' + path}
                 onClick={() => {
                   setSpec({ selected: spec.selected.filter((x) => x !== path) })
                   switchPanel('')
                 }}
               >
                 <FileText />
-                {path} ×
+                <bdi>{path}</bdi>
+                <X size={13} />
               </button>
             ))}
           </div>
@@ -395,7 +438,7 @@ export function Compose({
               <Layers3 />
               <span title={effective.map(modelName).join('、')}>
                 {effective.length === 1
-                  ? modelName(effective[0])
+                  ? conciseModel(modelName(effective[0]))
                   : effective.length
                     ? effective.length + ' 个候选模型'
                     : '选择模型'}
@@ -417,9 +460,28 @@ export function Compose({
               }
               title={quick && !modal ? '直接运行 · Ctrl + Enter' : '在当前页核对 · Ctrl + Enter'}
               aria-label="启动团队"
+              aria-description={
+                s.busy
+                  ? '当前任务结束后可以启动'
+                  : quick && !modal
+                    ? '直接启动，快捷键 Ctrl Enter'
+                    : '先核对权限与共享内容，快捷键 Ctrl Enter'
+              }
               onClick={() => void begin()}
             >
-              {submitting ? '正在启动…' : quick && !modal ? '启动团队' : '核对并启动'} <ArrowUpRight />
+              {s.busy
+                ? '草稿中'
+                : submitting
+                  ? '正在启动…'
+                  : quick && !modal
+                    ? '启动团队'
+                    : '核对并启动'}{' '}
+              {!s.busy && (
+                <>
+                  {canContinue && !modal && <kbd aria-hidden="true">Ctrl ↵</kbd>}
+                  <ArrowUpRight />
+                </>
+              )}
             </button>
           ) : setup && direct ? (
             <CodexAction s={s} p={setup} />
@@ -431,8 +493,40 @@ export function Compose({
         </div>
       </div>
       <div className="row summary">
-        <button className="bare" onClick={() => open('options')} aria-label="运行限制">
-          {spec.calls} 次调用 · {spec.parallel} 项并行
+        {effective.length > 0 && (
+          <button
+            className="bare team-trigger"
+            aria-label="调整本轮团队"
+            aria-expanded={modal === 'team'}
+            onClick={() => open('team')}
+            title={'本轮团队 · ' + team.pool.length + ' 个候选角色'}
+          >
+            <UsersRound />
+            {spec.includeAll ? '全员参与' : spec.workers ? '指定团队' : '自动组队'}
+            {spec.independentReview ? ' · 独立审核' : ''}
+            <ChevronDown size={13} />
+          </button>
+        )}
+        <button
+          className="bare"
+          onClick={() => open('options')}
+          aria-label="运行限制"
+          aria-expanded={modal === 'options'}
+          title={
+            spec.calls +
+            ' 次调用上限 · ' +
+            spec.parallel +
+            ' 项并行 · 单次超时 ' +
+            (spec.timeoutMinutes ?? 4) +
+            ' 分钟'
+          }
+        >
+          <SlidersHorizontal />
+          {spec.calls !== emptySpec.calls ||
+          spec.parallel !== emptySpec.parallel ||
+          (spec.timeoutMinutes ?? 4) !== 4
+            ? spec.calls + ' 次调用 · ' + spec.parallel + ' 项并行'
+            : '运行设置'}
           {localMode
             ? ' · 仅限本地'
             : hasPaid
@@ -458,7 +552,7 @@ export function Compose({
         <div className="fill" />
 
         {spec.goal.length > 5000 && <small>{spec.goal.length.toLocaleString()} / 6,000</small>}
-        {canContinue && modal !== 'confirm' && (
+        {quick && canContinue && modal !== 'confirm' && (
           <button
             className="bare review-link"
             onClick={review}
@@ -466,12 +560,17 @@ export function Compose({
             aria-label="核对本轮"
           >
             <ShieldCheck size={14} />
-            {quick ? (spec.allowFiles ? '写入需确认' : '只读') : '核对范围'}
-            <ChevronDown size={13} />
+            核对本轮
           </button>
         )}
       </div>
 
+      {!limitsValid && modal !== 'options' && (
+        <div className="notice preview-issue" role="alert">
+          <span>运行限制超出可选范围。</span>
+          <button onClick={() => open('options')}>调整限制</button>
+        </div>
+      )}
       {failure && (
         <div className="notice preview-issue" role="alert">
           <span>{failure}</span>
@@ -496,21 +595,8 @@ export function Compose({
           ) : null}
         </div>
       )}
-      {effective.length > 0 && (!modal || modal === 'team') && (
-        <div className="roster-section">
-          <div className="row section-label">
-            <h3>本轮团队</h3>
-            <span /> <small>按目标自动分工</small>
-          </div>
-          <Roster
-            open={modal === 'team'}
-            setOpen={(show) => open(show ? 'team' : '')}
-            s={s}
-            models={effective}
-            spec={spec}
-            select={setSpec}
-          />
-        </div>
+      {modal === 'team' && (
+        <Roster close={close} s={s} models={effective} spec={spec} select={setSpec} />
       )}
       {effective.length > 0 && !team.ready && (
         <p className="notice">
@@ -523,34 +609,15 @@ export function Compose({
               : '分工缺少匹配模型。请在「本轮团队」重新选择，或检查连接和预算。'}
         </p>
       )}
-      {!modal && !spec.goal && !spec.reference && (
-        <div className="examples">
-          <div className="row section-label">
-            <h3>任务模板</h3>
-            <span />
-          </div>
-          <div className="example-list">
-            {examples.map(([name, text, Icon, desc], i) => (
-              <button
-                key={name}
-                className="example"
-                title={text}
-                onClick={() => {
-                  setSpec({ goal: text, allowFiles: i !== 1, mode: 'guided' })
-                  focusGoal()
-                }}
-              >
-                <i>
-                  <Icon />
-                </i>
-                <span>
-                  <strong>{name}</strong>
-                  <small>{desc}</small>
-                </span>
-                <Plus />
-              </button>
-            ))}
-          </div>
+      {!modal && !spec.goal && !spec.reference && !s.history.length && ready.length > 0 && (
+        <div className="starters row">
+          <small>试试</small>
+          {examples.map(([name, text, Icon]) => (
+            <button key={name} title={text} onClick={() => example(text)}>
+              <Icon />
+              {name}
+            </button>
+          ))}
         </div>
       )}
       {modal === 'reference' && spec.reference && (
@@ -574,40 +641,52 @@ export function Compose({
       )}
       {modal === 'files' && (
         <TaskPanel name="选择共享文件" close={close}>
-          <p>仅选中的 UTF-8 文本会发送给候选模型，并允许提出覆盖申请。最多 30 份，共 26,000 字符。</p>
+          <p>仅共享选中的 UTF-8 文本，最多 30 份、共 26,000 字符。覆盖已有文件需你批准。</p>
           <input
             data-focus
+            aria-label="按路径筛选"
             placeholder="按路径筛选"
             value={query}
             onChange={(e) => filter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat && matches.length === 1) {
+                e.preventDefault()
+                toggleFile(matches[0])
+              }
+            }}
           />
           <div className="filelist">
-            {!files
-              ? '正在读取…'
-              : !files.files.length
-                ? '目录内暂无可选文本。可打开其他项目，或先让团队创建文件。'
-                : files.files
-                    .filter((f) => f.toLowerCase().includes(query.toLowerCase()))
-                    .map((f) => (
-                      <label className="row" key={f}>
-                        <input
-                          type="checkbox"
-                          checked={spec.selected.includes(f)}
-                          onChange={(e) =>
-                            setSpec({
-                              selected: e.target.checked
-                                ? [...spec.selected, f]
-                                : spec.selected.filter((x) => x !== f),
-                            })
-                          }
-                        />
-                        {f}
-                      </label>
-                    ))}
+            {!files ? (
+              '正在读取…'
+            ) : !files.files.length ? (
+              '目录内暂无可选文本。可打开其他项目，或先让团队创建文件。'
+            ) : !matches.length ? (
+              <div className="row">
+                <span className="fill">没有匹配的文件</span>
+                <button className="bare" onClick={() => filter('')}>
+                  清除筛选
+                </button>
+              </div>
+            ) : (
+              matches.map((f) => (
+                <label className="row" key={f}>
+                  <input
+                    type="checkbox"
+                    checked={spec.selected.includes(f)}
+                    disabled={spec.selected.length >= 30 && !spec.selected.includes(f)}
+                    onChange={() => toggleFile(f)}
+                  />
+                  <bdi>{f}</bdi>
+                </label>
+              ))
+            )}
           </div>
           {files?.truncated && <p>仅显示部分目录，请缩小项目范围。</p>}
           <div className="row end">
-            <button onClick={() => setSpec({ selected: [] })}>清空</button>
+            {spec.selected.length >= 30 && <small className="fill">已选满 30 份</small>}
+            <button disabled={!spec.selected.length} onClick={() => setSpec({ selected: [] })}>
+              清空
+            </button>
             <button className="primary" onClick={close}>
               确定 · {spec.selected.length}
             </button>
@@ -617,18 +696,19 @@ export function Compose({
       {modal === 'memory' && <MemoryPicker p={project} spec={spec} save={setSpec} close={close} />}
       {(modal === 'options' || modal === 'mode') && (
         <TaskPanel name={modal === 'mode' ? '文件权限' : '权限与运行限制'} close={close}>
-          <div className="row modes permission-choices">
+          <div className={'row modes permission-choices' + (modal === 'mode' ? ' expanded-modes' : '')}>
             {(
               [
-                ['read', '只读'],
-                ['guided', '半自主'],
-                ['auto', '全自主'],
+                ['read', '只读', '只返回答复，不写入文件。'],
+                ['guided', '半自主', '先看改动，由你批准写入。'],
+                ['auto', '全自主', '低风险新文本审核后自动写入。代码和覆盖仍需批准。'],
               ] as const
-            ).map(([id, label]) => {
+            ).map(([id, label, help]) => {
               const active = spec.allowFiles ? spec.mode === id : id === 'read'
               return (
                 <button
                   key={id}
+                  aria-label={label}
                   aria-pressed={active}
                   className={active ? 'active' : ''}
                   onClick={() => {
@@ -636,17 +716,17 @@ export function Compose({
                     if (modal === 'mode') close()
                   }}
                 >
-                  {active && <Check />}
-                  {label}
+                  <span>
+                    {active && <Check />}
+                    {label}
+                  </span>
+                  {modal === 'mode' && <small>{help}</small>}
                 </button>
               )
             })}
           </div>
           {modal === 'mode' ? (
             <>
-              <p>
-                只读仅生成答复。半自主会在写入前等你确认。全自主可写入审核过的低风险新文本，覆盖和代码改动仍需审批。
-              </p>
               <div className="row end">
                 <button className="bare" onClick={() => open('options')}>
                   更多设置 <ArrowRight />
@@ -667,6 +747,7 @@ export function Compose({
                   写入子目录
                   <input
                     value={spec.folder}
+                    maxLength={180}
                     onChange={(e) => setSpec({ folder: e.target.value })}
                     placeholder="例如 docs，留空表示整个项目"
                   />
@@ -698,7 +779,7 @@ export function Compose({
                     type="number"
                     min="1"
                     max="4"
-                    value={spec.parallel}
+                    value={spec.parallel || ''}
                     onChange={(e) => setSpec({ parallel: +e.target.value })}
                   />
                 </label>
@@ -708,11 +789,16 @@ export function Compose({
                     type="number"
                     min="3"
                     max="40"
-                    value={spec.calls}
+                    value={spec.calls || ''}
                     onChange={(e) => setSpec({ calls: +e.target.value })}
                   />
                 </label>
               </div>
+              {!limitsValid && (
+                <p className="notice" role="alert">
+                  并行任务数可填 1 至 4，调用上限可填 3 至 40。请使用整数。
+                </p>
+              )}
               <label>
                 单次模型调用超时
                 <select
@@ -728,7 +814,7 @@ export function Compose({
               </label>
               {hasPaid && !localMode && <Budget value={budget} change={changeBudget} />}
               <div className="row end">
-                <button className="primary" disabled={!budgetValid} onClick={close}>
+                <button className="primary" disabled={!budgetValid || !limitsValid} onClick={close}>
                   完成
                 </button>
               </div>
@@ -822,9 +908,7 @@ export function Compose({
                     : '跨服务商审核需要两组不同的可用连接。请调整本轮团队。'}
                 </p>
               )}
-              {prior && lastFresh.current === 0 && (
-                <small>已沿用上一轮的连接范围。若需新增连接，请在这里勾选。</small>
-              )}
+              {prior && <small>已保留所选连接范围。新增连接需要在这里勾选。</small>}
               {!!spec.assignments?.length && (
                 <div className="pin-summary">
                   <strong>本轮指定模型</strong>
